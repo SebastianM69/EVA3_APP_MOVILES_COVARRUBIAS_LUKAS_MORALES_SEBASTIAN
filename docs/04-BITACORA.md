@@ -1305,3 +1305,14 @@ Autorización expresa del usuario para iniciar la etapa de implementación.
 - **Verificaciones PASS:** `npm run format:check`, `node --check e2e/legacy-fixture.mjs`, `bash -n scripts/run-android-emulator-tests.sh` y smoke del script con `adb`/`npm` simulados; comprobó persistencia del log, redacción de `idToken`/correo y propagación del código de salida.
 - **Pendiente CI:** `f153efb` aún ejecuta el build iOS con Java21; el próximo push lo cancelará. La nueva revisión debe comprobar el JDK25 para Firebase y el script Android en un solo shell.
 - **Siguiente paso:** crear commit selectivo y publicarlo solo en EVA3; revisar el nuevo CI. No tocar EVA2.
+
+## CHK-063 — Timeout de ExpoModulesMacros en Release iOS
+
+- **Fecha:** 2026-12-13.
+- **Run:** `49123896955`, commit `f153efb`. El job iOS falló con exit 65 durante `[Expo] Configure project`, antes de Appium. El artifact confirma `expo-modules-autolinking@58.1.0` agotó el timeout fijo de 5000 ms al ejecutar `ExpoModulesMacros scan-modules` bajo Xcode 26.6/macOS arm64.
+- **Fuente oficial:** [Expo issue #54576](https://github.com/expo/expo/issues/54576) documenta el mismo límite de 5 s, explica la evaluación AMFI/Gatekeeper en builds Release y reporta que elevarlo a 60000 ms permite completar el build. La issue fue cerrada por falta de un ejemplo mínimo; el código local y el log del runner confirman que el caso coincide.
+- **Corrección local:** `scripts/patch-expo-modules-scan-timeout.mjs`, ejecutado por `postinstall`, eleva a 60000 ms el valor en `src` y `build`. No añade dependencia y falla explícitamente si el paquete/código cambia inesperadamente.
+- **Pendiente:** el run `cd03eb5` no incluye el patch Expo; el próximo push lo cancelará por `cancel-in-progress`.
+- **Verificaciones PASS:** `npm ci` ejecutó el `postinstall` y elevó el timeout en `src`/`build`; `npm run format:check`, `node --check` del patch y fixture iOS, y `bash -n` de ambos scripts pasaron. El npm local advirtió Node 24.19.0; `.nvmrc` fija 24.22.1.
+- **Pendiente CI:** falta validar iOS Release y Appium/WDIO con el timeout ampliado. No declarar iOS verde hasta esos jobs exitosos.
+- **Siguiente paso:** crear commit selectivo y publicar el patch solo en EVA3; verificar una vez el nuevo run. No tocar EVA2.
