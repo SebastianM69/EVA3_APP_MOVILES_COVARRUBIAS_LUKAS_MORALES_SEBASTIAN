@@ -62,15 +62,15 @@ La elección, necesidad, alternativa descartada, tradeoff, evidencia y fuente of
 
 ## Resultado U3
 
-**Auth Emulator local:** verificación de correo, reset de clave y eliminación de cuenta sintética PASS. La validación Appium/CI completa sigue pendiente: los runs `49106966150` y `49151152500` terminaron sin verde.
+**Auth Emulator local:** verificación de correo, reset de clave y eliminación de cuenta sintética PASS. La validación Appium/CI completa sigue pendiente; el run más reciente `49156609992` también terminó sin jobs móviles verdes.
 
 **Estado U3:** SQLCipher, clave en SecureStore, migración legacy, Firebase Auth/vínculo, sync local-first e importador están implementados. Antes de importar: Jest 11 suites/41 PASS. Paso 6: 5 suites/27 PASS y smoke JSONPlaceholder HTTP 200/10 tareas. Paso 8 local: `npm ci`, Jest `13` suites/`54` PASS, typecheck, lint, `format:check`, Expo install-check, Android prebuild y Rules Emulator `7/7` PASS. Auth Emulator helper smoke PASS. Auditoría: 50 vulnerabilidades moderadas/0 altas en árbol completo y 20 moderadas/0 altas con `--omit=dev`.
 
 **Entorno local:** Node `24.19.0` no cumple WDIO `24.22.1`; no hay AVD ni dispositivo conectado. El build Android Release local no terminó por CMake/Codegen y rutas Windows; SQLCipher no se verificó en dispositivo. Firebase productivo y sync real siguen pendientes.
 
-**CI:** run `49106966150` fue anterior a los fixes de WDIO y del runner. El run `49151152500` (`e2ce479`) tuvo quality PASS y compiló Android Release en API36.1/37.0, pero ambas pruebas Appium fallaron en `ensureLoginScreen`: la app no mostró una pantalla de sesión reconocible. El estado ADB offline se obtuvo después de que android-emulator-runner terminara; no confirma fallo de boot. iOS falló en el paso de build después de 1 segundo, antes de `xcodebuild`; workspace ausente es **[INFERENCIA]** por la comprobación previa del workflow. Los logs/artifacts crudos no fueron accesibles sin autenticación GitHub (API de logs 403, artifact 401), por eso la causa Android sigue **NO CONFIRMADA**.
+**CI:** run `49151152500` (`e2ce479`) terminó con Quality PASS, Android Release builds PASS pero Appium falló al reconocer sesión; iOS falló antes de `xcodebuild`. El run más reciente `49156609992` (`94cbc21`) también terminó en failure: Quality PASS; Android API36.1/37.0 boot y Release builds PASS, pero Appium falla con `Error code 26: file is not a database`; iOS Release build PASS, pero SecureStore falla por falta de `application-identifier` y `keychain-access-groups` (`errSecMissingEntitlement`, `-34018`).
 
-**Correcciones locales aún pendientes de CI:** iOS usa `expo prebuild --no-install` seguido por `pod install` explícito y verifica el `.xcworkspace`; Android registra estado del emulador y logcat antes del teardown, y WDIO distingue pantallas de carga/error de SQLite. No declarar CI verde hasta validar el nuevo run.
+**Correcciones locales pendientes de validar en CI:** cada conexión transaccional SQLCipher recibe su `PRAGMA key` y `foreign_keys`; iOS Simulator usa firma ad-hoc (`CODE_SIGNING_ALLOWED=YES`, `CODE_SIGN_IDENTITY=-`) para permitir SecureStore. Pruebas focales `2` suites/`13` tests, typecheck, ESLint focal y `format:check` locales PASS. No se ejecutó Appium post-fix; no declarar CI verde hasta que quality y los tres jobs móviles pasen.
 
 # Guía técnica completa
 
@@ -167,7 +167,7 @@ EXPO_PUBLIC_USE_FIREBASE_EMULATORS=true
 
 ## 6. SQLCipher y conservación de datos
 
-El config plugin `expo-sqlite` activa SQLCipher y requiere un binario nativo nuevo; Expo Go no valida este módulo configurado. Una clave aleatoria de 32 bytes se almacena como hexadecimal con SecureStore. Ejecutar `PRAGMA key` antes de cualquier consulta a la base cifrada y no escribir la clave en logs. `@types/node@24` se usa solo para tipar el test de integración con `node:sqlite`; no forma parte del bundle móvil.
+El config plugin `expo-sqlite` activa SQLCipher y requiere un binario nativo nuevo; Expo Go no valida este módulo configurado. Una clave aleatoria de 32 bytes se almacena como hexadecimal con SecureStore. Aplicar `PRAGMA key` en cada conexión SQLite nueva, antes de cualquier consulta; las transacciones exclusivas usan otra conexión y no heredan la configuración de la conexión original. No escribir la clave en logs. `@types/node@24` se usa solo para tipar el test de integración con `node:sqlite`; no forma parte del bundle móvil.
 
 La migración legacy conserva IDs, correo, salt/hash, sesión, tareas, fotos locales y coordenadas. La base anterior se mantiene hasta comprobar conteos y valores; un error debe hacer rollback y dejarla intacta. No abrir una base vacía como fallback ante una clave incorrecta. La pérdida de la clave hace ilegible la base SQLCipher; no existe recuperación de la clave en claro.
 
