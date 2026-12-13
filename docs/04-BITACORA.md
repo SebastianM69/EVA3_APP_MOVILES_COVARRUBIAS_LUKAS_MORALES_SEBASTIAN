@@ -1282,3 +1282,15 @@ Autorización expresa del usuario para iniciar la etapa de implementación.
 - **Verificaciones PASS:** `npm run format:check`; `bash -n scripts/capture-android-emulator.sh`; smoke con un emulador falso verificó que el wrapper conserva argumentos y escribe stdout/stderr al log. Appium 4.1.0: probe local confirmó que `warn` oculta el marcador y `info` lo emite; configs WDIO ya usan `info`.
 - **Bloqueo:** el workflow aún no ha corrido desde estos cambios; la causa Android sigue no confirmada hasta capturar el log real. Run8 artifacts responden HTTP 401 y la API de logs HTTP 403 sin autenticación.
 - **Siguiente paso:** incluir estos cambios y el trabajo U3 preservado en un commit selectivo dirigido únicamente a `origin` (EVA3); ejecutar una validación CI y diagnosticar Android desde su resumen. No publicar en `eva2-base`.
+
+## CHK-061 — Causa raíz de fallos Android e iOS en run EVA3
+
+- **Fecha:** 2026-12-13.
+- **Run:** `49118694538`, commit `f60d9bf` en EVA3. Quality/Jest/Rules PASS; iOS falló a los 43:17; Android API37 falló a los 41:30; API36.1 seguía activo al último registro.
+- **Causa iOS confirmada:** `grantIosPermissions` pasaba bundle ID antes del servicio a `simctl privacy`. Apple documenta `grant <service> <bundle identifier>`; el comando falló en `camera` antes de iniciar los specs. Se invirtió el orden para `camera` y `location`.
+- **Causa Android confirmada en API37:** el action ejecutó el emulador con `-accel off`; el proceso reportó que TCG requiere `ANDROID_I_WANT_MY_TCG=yes`, por lo que ningún dispositivo apareció en ADB. El README oficial de `android-emulator-runner` indica instalar la regla udev de KVM antes del action. Se añadió esa habilitación y se usa TCG solo si `/dev/kvm` continúa inaccesible.
+- **Fuentes:** [Apple Xcode 11.4 release notes](https://developer.apple.com/documentation/xcode-release-notes/xcode-11_4-release-notes) muestra `simctl privacy <device> grant <service> <bundle id>`; [README oficial del Android Emulator Runner](https://github.com/ReactiveCircus/android-emulator-runner/tree/a421e43855164a8197daf9d8d40fe71c6996bb0d) prescribe la regla KVM; el annotation de Android API37 aporta el error TCG exacto. Context7 no está conectado.
+- **Cambios locales:** `e2e/legacy-fixture.mjs` corrige el orden de permisos; `.github/workflows/u3-mobile-ci.yml` habilita KVM y deja fallback TCG explícito. No se toca EVA2.
+- **Verificaciones PASS:** `npm run format:check`, `node --check e2e/legacy-fixture.mjs`, `bash -n scripts/capture-android-emulator.sh`. No se ejecutó `xcrun` local en Windows.
+- **Pendiente:** nueva CI después de publicar; el run `f60d9bf` falló en iOS/API37 y API36.1 seguía activo. Un push nuevo cancelará ese run por `cancel-in-progress`.
+- **Siguiente paso:** crear commit selectivo y publicarlo solo en EVA3; revisar el siguiente resumen una vez. No publicar en EVA2.

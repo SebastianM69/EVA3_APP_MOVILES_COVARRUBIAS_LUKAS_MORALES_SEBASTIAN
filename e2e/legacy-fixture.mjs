@@ -90,14 +90,14 @@ function run(command, args) {
 }
 
 export function grantIosPermissions(simulatorUdid) {
-  run('xcrun', ['simctl', 'privacy', simulatorUdid, 'grant', APP_ID, 'camera']);
+  run('xcrun', ['simctl', 'privacy', simulatorUdid, 'grant', 'camera', APP_ID]);
   run('xcrun', [
     'simctl',
     'privacy',
     simulatorUdid,
     'grant',
-    APP_ID,
     'location',
+    APP_ID,
   ]);
 }
 
