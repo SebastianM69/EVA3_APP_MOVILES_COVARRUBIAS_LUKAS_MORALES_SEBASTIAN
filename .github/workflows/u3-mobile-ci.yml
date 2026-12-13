@@ -148,6 +148,11 @@ jobs:
         run: ./gradlew --no-daemon assembleRelease
       - name: Install Appium Android driver
         run: npx appium driver install uiautomator2@10.8.5
+      - name: Use JDK 25 for Firebase Auth emulator
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: ${{ matrix.api-level }}
@@ -162,52 +167,7 @@ jobs:
           emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot
           pre-emulator-launch-script: bash scripts/capture-android-emulator.sh
           disable-animations: true
-          script: |
-            mkdir -p artifacts
-            adb emu geo fix -70.66 -33.45
-            adb install android/app/build/outputs/apk/release/app-release.apk
-            ANDROID_WDIO_LOG="$RUNNER_TEMP/android-wdio.log"
-            set +e
-            npm run test:e2e:android 2>&1 | tee "$ANDROID_WDIO_LOG"
-            TEST_STATUS=${PIPESTATUS[0]}
-            set -e
-            if [ "$TEST_STATUS" -ne 0 ]; then
-              {
-                echo '### WDIO Android failure'
-                echo 'Last 80 lines (Auth Emulator codes redacted):'
-                echo '```text'
-                sed -E -e 's#To verify the email address .*#Auth Emulator verification link [REDACTED]#' -e 's#To reset the password for .*#Auth Emulator password reset link [REDACTED]#' -e 's#oobCode=[^&[:space:]]+#oobCode=[REDACTED]#g' -e 's#idToken=[^&[:space:]]+#idToken=[REDACTED]#g' -e 's#refreshToken=[^&[:space:]]+#refreshToken=[REDACTED]#g' -e 's#[[:alnum:]._%+-]+@example\.test#[TEST_EMAIL]#g' "$ANDROID_WDIO_LOG" | tail -n 80
-                echo '```'
-              } >> "$GITHUB_STEP_SUMMARY"
-              SANITIZED_LOG="$RUNNER_TEMP/android-wdio-sanitized.log"
-              sed -E -e 's#To verify the email address .*#Auth Emulator verification link [REDACTED]#' -e 's#To reset the password for .*#Auth Emulator password reset link [REDACTED]#' -e 's#oobCode=[^&[:space:]]+#oobCode=[REDACTED]#g' -e 's#idToken=[^&[:space:]]+#idToken=[REDACTED]#g' -e 's#refreshToken=[^&[:space:]]+#refreshToken=[REDACTED]#g' -e 's#[[:alnum:]._%+-]+@example\.test#[TEST_EMAIL]#g' "$ANDROID_WDIO_LOG" > "$SANITIZED_LOG"
-              ERROR_DETAIL="$(grep -Ei 'Error:|failed|failure|timeout|assertion|NoSuch|not found|Unable' "$SANITIZED_LOG" | tail -n 5 | paste -sd ' | ' - | cut -c1-700 || true)"
-              ERROR_DETAIL="${ERROR_DETAIL//'%'/'%25'}"
-              ERROR_DETAIL="${ERROR_DETAIL//$'\r'/'%0D'}"
-              ERROR_DETAIL="${ERROR_DETAIL//$'\n'/'%0A'}"
-              ERROR_DETAIL="${ERROR_DETAIL//'::'/'%3A%3A'}"
-              if [ -z "$ERROR_DETAIL" ]; then ERROR_DETAIL="Exit code $TEST_STATUS; inspect the step summary."; fi
-              echo "::error title=WDIO Android failed::$ERROR_DETAIL"
-              exit "$TEST_STATUS"
-            fi
-            if [ "${{ matrix.api-level }}" = "36.1" ]; then
-              ANDROID_PERF_LOG="$RUNNER_TEMP/android-performance.log"
-              set +e
-              npm run test:performance:android 2>&1 | tee "$ANDROID_PERF_LOG"
-              TEST_STATUS=${PIPESTATUS[0]}
-              set -e
-              if [ "$TEST_STATUS" -ne 0 ]; then
-                {
-                  echo '### Android performance test failure'
-                  echo 'Last 80 lines:'
-                  echo '```text'
-                  tail -n 80 "$ANDROID_PERF_LOG"
-                  echo '```'
-                } >> "$GITHUB_STEP_SUMMARY"
-                echo "::error title=Android performance test failed::Exit code $TEST_STATUS; inspect the step summary."
-                exit "$TEST_STATUS"
-              fi
-            fi
+          script: bash scripts/run-android-emulator-tests.sh ${{ matrix.api-level }}
       - name: Capture Android diagnostics
         if: always()
         run: |
@@ -283,10 +243,10 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '25'
       - run: npm ci
       - run: npx expo install --check
       - name: Generate native iOS project

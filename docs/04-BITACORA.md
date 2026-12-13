@@ -1294,3 +1294,14 @@ Autorización expresa del usuario para iniciar la etapa de implementación.
 - **Verificaciones PASS:** `npm run format:check`, `node --check e2e/legacy-fixture.mjs`, `bash -n scripts/capture-android-emulator.sh`. No se ejecutó `xcrun` local en Windows.
 - **Pendiente:** nueva CI después de publicar; el run `f60d9bf` falló en iOS/API37 y API36.1 seguía activo. Un push nuevo cancelará ese run por `cancel-in-progress`.
 - **Siguiente paso:** crear commit selectivo y publicarlo solo en EVA3; revisar el siguiente resumen una vez. No publicar en EVA2.
+
+## CHK-062 — Java de Firebase y aislamiento del script Android
+
+- **Fecha:** 2026-12-13.
+- **Run:** `49123896955`, commit `f153efb`. El artifact API37 mostró `Boot completed in 49479 ms`, `adb emu geo fix` OK y `adb install` Success; el emulador sí arrancó. El fallo ocurrió al ejecutar `firebase emulators:exec`.
+- **Causas confirmadas:** Firebase CLI 15.39.0 reportó que el runtime de Auth Emulator requiere JDK 25; Android usaba JDK 17. El action Android runner divide `script:` en comandos de una línea (`parseScript`), por lo que `ANDROID_WDIO_LOG` no persistió y `tee` recibió una ruta vacía. La evidencia coincide: `tee: '': No such file or directory` seguido del error de Java 25.
+- **Correcciones locales:** Android conserva JDK 17 para Gradle y cambia a JDK 25 después de compilar el APK; iOS usa JDK 25 para su Firebase Auth Emulator. El script Android se movió a `scripts/run-android-emulator-tests.sh`, ejecutado como un solo comando; ahora captura y redacta el log de WDIO en un único proceso Bash.
+- **Fuentes:** artifact autenticado `android-api-37.0-evidence`; [parser oficial del Android Emulator Runner](https://github.com/ReactiveCircus/android-emulator-runner/blob/a421e43855164a8197daf9d8d40fe71c6996bb0d/src/script-parser.ts); error emitido por Firebase CLI 15.39.0. No se hicieron cambios adicionales de KVM/TCG.
+- **Verificaciones PASS:** `npm run format:check`, `node --check e2e/legacy-fixture.mjs`, `bash -n scripts/run-android-emulator-tests.sh` y smoke del script con `adb`/`npm` simulados; comprobó persistencia del log, redacción de `idToken`/correo y propagación del código de salida.
+- **Pendiente CI:** `f153efb` aún ejecuta el build iOS con Java21; el próximo push lo cancelará. La nueva revisión debe comprobar el JDK25 para Firebase y el script Android en un solo shell.
+- **Siguiente paso:** crear commit selectivo y publicarlo solo en EVA3; revisar el nuevo CI. No tocar EVA2.
