@@ -27,16 +27,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
           cache: npm
+          package-manager-cache: false
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '25'
-      - uses: actions/cache@v4
+      - uses: actions/cache@v5
         with:
           path: ~/.maestro
           key: maestro-cli-${{ runner.os }}-2.13.0
@@ -75,12 +76,13 @@ jobs:
             avd-name: U3_API37_0_Pixel2
             profile: pixel_2
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
           cache: npm
-      - uses: actions/setup-java@v4
+          package-manager-cache: false
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
@@ -161,7 +163,7 @@ jobs:
       - name: Build Release APK
         working-directory: android
         run: ./gradlew --no-daemon assembleRelease
-      - uses: actions/cache@v4
+      - uses: actions/cache@v5
         with:
           path: ~/.maestro
           key: maestro-cli-${{ runner.os }}-2.13.0
@@ -257,7 +259,7 @@ jobs:
             DETAIL="${DETAIL//'::'/'%3A%3A'}"
             echo "::error title=Android emulator boot diagnostic::$DETAIL"
           fi
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: android-api-${{ matrix.api-level }}-evidence
@@ -273,16 +275,17 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 90
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
           cache: npm
+          package-manager-cache: false
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '25'
-      - uses: actions/cache@v4
+      - uses: actions/cache@v5
         with:
           path: ~/.maestro
           key: maestro-cli-${{ runner.os }}-2.13.0
@@ -405,7 +408,7 @@ jobs:
             tail -n 1000 "$RUNNER_TEMP/ios-maestro-sanitized.log" > artifacts/ios-maestro-tail.log
           fi
           xcrun simctl spawn booted log show --last 10m --style compact > artifacts/ios-system.log || true
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: ios-simulator-evidence

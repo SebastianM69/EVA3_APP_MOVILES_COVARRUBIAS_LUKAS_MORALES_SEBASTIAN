@@ -74,7 +74,7 @@ La tabla siguiente conserva decisiones de la implementación U2. Las excepciones
 
 **Prohibido fuera del plan aprobado:** cambiar frameworks, añadir servicios/capacidades no listados, alterar navegación existente sin necesidad U3, debilitar pruebas o reglas, guardar secretos, conectar pruebas ofensivas a producción, usar `--force` o reescribir historial.
 
-- **Versiones:** paquetes Expo se instalan con `npx expo install <paquete>` y se validan con `npx expo install --check`. CI fija Node `24.22.1` y Maestro CLI `2.13.0` (Java 17+); WDIO `10.2.0`, Appium `4.1.0`, UiAutomator2 `10.8.5` y XCUITest `13.9.8` permanecen solo en la suite heredada, sin ejecución. Mantener la acción Android fijada por SHA. Context7 no estaba conectado; registrar fuentes oficiales y cualquier falta de consulta con `CONTEXT7_NO_DISPONIBLE`.
+- **Versiones:** paquetes Expo se instalan con `npx expo install <paquete>` y se validan con `npx expo install --check`. CI fija Node `24.22.1` y Maestro CLI `2.13.0` (Java 17+); usa `actions/checkout@v5`, `actions/setup-node@v5`, `actions/setup-java@v5`, `actions/cache@v5` y `actions/upload-artifact@v7` (Node 24). WDIO `10.2.0`, Appium `4.1.0`, UiAutomator2 `10.8.5` y XCUITest `13.9.8` permanecen solo en la suite heredada, sin ejecución. Mantener la acción Android fijada por SHA. Context7 no estaba conectado; registrar fuentes oficiales y cualquier falta de consulta con `CONTEXT7_NO_DISPONIBLE`.
 
 ## 3. Context7 obligatorio
 

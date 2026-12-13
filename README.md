@@ -326,6 +326,7 @@ Cada decisión incluye elección, necesidad U3, alternativa, motivo, costo/riesg
 ### U3-D-11 — Node y versiones de automatización fijadas
 
 - **Estado:** WDIO/Appium son dependencias heredadas y no se ejecutan mientras se evalúa Maestro 2.13.0; ver U3-D-12.
+- **Acciones CI:** `actions/checkout@v5`, `actions/setup-node@v5`, `actions/setup-java@v5`, `actions/cache@v5` y `actions/upload-artifact@v7` usan Node 24; `setup-node` conserva solo el cache npm explícito.
 
 - **Elección/necesidad:** Node `24.22.1`, WebdriverIO `10.2.0` (`@wdio/local-runner` incluido), Appium `4.1.0`, UiAutomator2 `10.8.5`, XCUITest `13.9.8` y acción Android fijada por SHA.
 - **Alternativa descartada:** usar versiones flotantes o la versión local inicial de Node `24.19.0`.
@@ -348,6 +349,14 @@ Cada decisión incluye elección, necesidad U3, alternativa, motivo, costo/riesg
 - **Motivo:** Firebase Auth Emulator usa HTTP y la dirección Android `10.0.2.2`; Android 9+ deniega HTTP por defecto. El flag limita la excepción al binario de prueba.
 - **Costo/riesgo:** los builds de pruebas aceptan HTTP para cualquier dominio; no desplegar un binario compilado con la bandera activa. El fallo original no queda confirmado hasta que el login Maestro pase en CI.
 - **Evidencia/fuente:** Expo config true/false, prebuild y tarea Gradle `:app:processReleaseMainManifest` PASS; el manifest combinado muestra `usesCleartextTraffic="true"` para el build de emulador. [Expo BuildProperties SDK 58](https://docs.expo.dev/versions/v58.0.0/sdk/build-properties/), [Android Network Security Configuration](https://developer.android.com/privacy-and-security/security-config) y [Firebase Auth Emulator](https://firebase.google.com/docs/emulator-suite/connect_auth).
+
+### U3-D-14 — Runtimes Node 24 para acciones CI
+
+- **Elección/necesidad:** usar checkout `v5`, setup-node `v5`, setup-java `v5`, cache `v5` y upload-artifact `v7`, todos con Node 24.
+- **Alternativa descartada:** conservar las versiones `v4` y ejecutar sus acciones Node 20 forzadas a Node 24.
+- **Motivo:** GitHub retiró Node 20 de los runners el 2026-09-23; actualizar elimina las advertencias de runtime y evita depender del modo de compatibilidad.
+- **Costo/riesgo:** checkout/setup-node/cache `v5` requieren runner `2.327.1` o superior; los jobs usan runners alojados por GitHub. `setup-node` desactiva el cache automático por package manager para conservar el comportamiento explícito `cache: npm`.
+- **Evidencia/fuente:** warning reportado por el usuario; manifests oficiales fijan `runs.using: node24`; siguiente CI aún pendiente. [Retiro oficial Node 20](https://github.blog/changelog/2026-09-23-node-20-is-no-longer-available-in-github-actions), [checkout v5](https://github.com/actions/checkout/releases/tag/v5.0.0), [setup-node v5](https://github.com/actions/setup-node/releases/tag/v5.0.0), [cache v5](https://github.com/actions/cache/releases/tag/v5.0.0), [setup-java v5 manifest](https://raw.githubusercontent.com/actions/setup-java/v5/action.yml) y [upload-artifact v7 manifest](https://raw.githubusercontent.com/actions/upload-artifact/v7/action.yml).
 
 ## Verificación y evidencia
 

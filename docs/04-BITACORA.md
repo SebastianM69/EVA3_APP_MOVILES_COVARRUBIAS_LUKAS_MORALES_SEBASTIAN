@@ -1378,3 +1378,14 @@ Autorización expresa del usuario para iniciar la etapa de implementación.
 - **Cobertura pendiente:** registrar/verificar/reset, CRUD/filtros, importación, permisos, aislamiento, offline/sync y pruebas de rendimiento aún no están en Maestro.
 - **Fuentes:** [Android cleartext](https://developer.android.com/privacy-and-security/security-config), [Firebase Auth Emulator](https://firebase.google.com/docs/emulator-suite/connect_auth), [Expo BuildProperties SDK 58](https://docs.expo.dev/versions/v58.0.0/sdk/build-properties/) y [instalación oficial Maestro](https://docs.maestro.dev/maestro-cli/how-to-install-maestro-cli).
 - **Siguiente paso:** revisar `maestro-pilot` Android API36.1/37.0 e iOS después del push; si el piloto falla, corregir según logs. Si pasa, decidir con evidencia si portar el resto de la suite. No lanzar Appium.
+
+## CHK-069 — Acciones CI migradas a runtime Node 24
+
+- **Fecha:** 2026-12-13.
+- **Run observado:** `49178098888`, commit `708ef968` en `main`. El usuario reportó warnings de `actions/cache@v4`, `actions/checkout@v4` y `actions/setup-node@v4` ejecutados forzadamente con Node 24. El warning no equivale por sí solo a fallo de pruebas.
+- **Fuente:** GitHub retiró Node 20 de runners el 2026-09-23 y dirige las acciones JavaScript a Node 24: [changelog oficial](https://github.blog/changelog/2026-09-23-node-20-is-no-longer-available-in-github-actions/).
+- **Corrección local pendiente de push:** `checkout@v5`, `setup-node@v5`, `setup-java@v5`, `cache@v5` y `upload-artifact@v7`; todos declaran `node24`. `setup-node` fija `package-manager-cache: false` y conserva `cache: npm` explícito. El Android Emulator Runner fijado por SHA ya declara Node 24.
+- **Fuentes de compatibilidad:** [checkout v5](https://github.com/actions/checkout/releases/tag/v5.0.0), [setup-node v5](https://github.com/actions/setup-node/releases/tag/v5.0.0), [cache v5](https://github.com/actions/cache/releases/tag/v5.0.0), [setup-java v5](https://raw.githubusercontent.com/actions/setup-java/v5/action.yml), [upload-artifact v7](https://raw.githubusercontent.com/actions/upload-artifact/v7/action.yml) y [Android Emulator Runner action metadata](https://raw.githubusercontent.com/ReactiveCircus/android-emulator-runner/a421e43855164a8197daf9d8d40fe71c6996bb0d/action.yml).
+- **Verificaciones locales PASS:** `npm run typecheck`, `npm run lint`, `npm run format:check`, `npx expo install --check`, `node --check scripts/run-maestro-pilot.mjs` y `bash -n scripts/run-android-emulator-tests.sh`.
+- **Límite:** el run `49178098888` se inició desde `708ef968`, antes de este cambio local; no valida las nuevas versiones. Esperar que termine para evitar cancelarlo por `cancel-in-progress`.
+- **Siguiente paso:** commit/push selectivo de los cambios Node 24 y revisar el siguiente CI Maestro. No ejecutar Appium.
