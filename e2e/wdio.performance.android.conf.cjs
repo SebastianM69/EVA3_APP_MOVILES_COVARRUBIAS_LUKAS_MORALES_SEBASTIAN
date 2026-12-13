@@ -6,7 +6,8 @@ const APP_ID = 'com.sebastianm69.eva2todo';
 
 exports.config = {
   runner: 'local',
-  specs: ['./e2e/performance.android.spec.mjs'],
+  specs: ['./performance.android.spec.mjs'],
+
   maxInstances: 1,
   capabilities: [
     {

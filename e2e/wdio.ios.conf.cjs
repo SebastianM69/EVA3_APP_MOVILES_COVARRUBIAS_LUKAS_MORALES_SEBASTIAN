@@ -24,7 +24,8 @@ if (process.env.IOS_SIMULATOR_UDID) {
 
 exports.config = {
   runner: 'local',
-  specs: ['./e2e/ios.e2e.test.mjs'],
+  specs: ['./ios.e2e.test.mjs'],
+
   maxInstances: 1,
   capabilities: [iosCapabilities],
   logLevel: 'info',

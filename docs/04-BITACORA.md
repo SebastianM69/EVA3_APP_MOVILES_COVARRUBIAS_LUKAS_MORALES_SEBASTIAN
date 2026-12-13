@@ -1316,3 +1316,14 @@ Autorización expresa del usuario para iniciar la etapa de implementación.
 - **Verificaciones PASS:** `npm ci` ejecutó el `postinstall` y elevó el timeout en `src`/`build`; `npm run format:check`, `node --check` del patch y fixture iOS, y `bash -n` de ambos scripts pasaron. El npm local advirtió Node 24.19.0; `.nvmrc` fija 24.22.1.
 - **Pendiente CI:** falta validar iOS Release y Appium/WDIO con el timeout ampliado. No declarar iOS verde hasta esos jobs exitosos.
 - **Siguiente paso:** crear commit selectivo y publicar el patch solo en EVA3; verificar una vez el nuevo run. No tocar EVA2.
+
+## CHK-064 — Rutas WDIO sin specs
+
+- **Fecha:** 2026-12-13.
+- **Run:** `49131460118`, commit `2a3acb4`. Firebase Emulators Auth/Firestore y Appium iniciaron; WDIO terminó con `No specs found to run`.
+- **Causa confirmada:** WDIO informó `pattern ./e2e/android.e2e.test.mjs did not match any file`. Los specs sí existen bajo `e2e/`; como WDIO resuelve `specs` respecto del archivo de configuración, los prefijos `./e2e/` duplicaban el directorio (`e2e/e2e/...`).
+- **Fuente:** [documentación oficial WDIO](https://webdriver.io/docs/configuration): las rutas de `specs` son relativas al archivo de configuración.
+- **Corrección local:** configs Android, iOS y performance ahora usan `./android.e2e.test.mjs`, `./ios.e2e.test.mjs` y `./performance.android.spec.mjs`, respectivamente.
+- **Verificaciones PASS:** `npm run format:check`, `node --check` de los tres configs y specs, y resolución local de las tres rutas relativas al directorio `e2e/`.
+- **Pendiente CI:** el run `2a3acb4` aún no valida estos paths; el nuevo push lo cancelará por `cancel-in-progress`.
+- **Siguiente paso:** commit selectivo y push solo a EVA3; revisar si WDIO detecta y ejecuta los specs en Android/iOS. No publicar en EVA2.
