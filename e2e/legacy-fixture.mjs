@@ -85,8 +85,11 @@ export function createLegacyDatabase(databasePath, email, password) {
   }
 }
 
-function run(command, args) {
-  return execFileSync(command, args, { encoding: 'utf8' }).trim();
+function run(command, args, timeout) {
+  return execFileSync(command, args, {
+    encoding: 'utf8',
+    ...(timeout === undefined ? {} : { timeout }),
+  }).trim();
 }
 
 export function grantIosPermissions(simulatorUdid) {
@@ -111,8 +114,20 @@ function androidPathExists(path) {
 }
 
 export async function installLegacyDatabaseAndroid(databasePath) {
-  run('adb', ['root']);
-  run('adb', ['wait-for-device']);
+  run('adb', ['wait-for-device'], 30_000);
+  let rootError;
+  try {
+    run('adb', ['root'], 30_000);
+  } catch (error) {
+    rootError = error;
+  }
+  run('adb', ['wait-for-device'], 30_000);
+  if (run('adb', ['shell', 'id', '-u']) !== '0') {
+    throw (
+      rootError ??
+      new Error('ADB root is required to install the legacy Android database.')
+    );
+  }
 
   const packageDirectory = `/data/user/0/${APP_ID}`;
   const sqliteDirectory = `${packageDirectory}/files/SQLite`;

@@ -17,6 +17,14 @@ redact_auth_log() {
     "$1"
 }
 
+capture_android_js_logcat() {
+  mkdir -p artifacts
+  timeout 20s adb logcat -d -v threadtime ReactNativeJS:E '*:S' 2>&1 |
+    redact_auth_log /dev/stdin |
+    tail -n 500 > artifacts/android-js-logcat.txt || true
+}
+trap capture_android_js_logcat EXIT
+
 mkdir -p artifacts
 adb emu geo fix -70.66 -33.45
 adb install android/app/build/outputs/apk/release/app-release.apk

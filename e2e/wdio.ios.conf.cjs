@@ -1,5 +1,6 @@
 const { resolve } = require('node:path');
 const { pathToFileURL } = require('node:url');
+const { SevereServiceError } = require('webdriverio');
 
 const LEGACY_HELPERS_URL = pathToFileURL(
   resolve(process.cwd(), 'e2e', 'prepare-legacy-appium.mjs'),
@@ -32,8 +33,8 @@ exports.config = {
   bail: 0,
   baseUrl: 'http://127.0.0.1',
   waitforTimeout: 30_000,
-  connectionRetryTimeout: 120_000,
-  connectionRetryCount: 1,
+  connectionRetryTimeout: 300_000,
+  connectionRetryCount: 0,
   services: [
     [
       'appium',
@@ -65,8 +66,14 @@ exports.config = {
     ],
   ],
   onPrepare: async () => {
-    const { prepareLegacyAppium } = await import(LEGACY_HELPERS_URL);
-    await prepareLegacyAppium('ios');
+    try {
+      const { prepareLegacyAppium } = await import(LEGACY_HELPERS_URL);
+      await prepareLegacyAppium('ios');
+    } catch (error) {
+      throw new SevereServiceError(
+        error instanceof Error ? error.message : 'iOS setup failed.',
+      );
+    }
   },
   onComplete: async () => {
     const { cleanupLegacyAppium } = await import(LEGACY_HELPERS_URL);

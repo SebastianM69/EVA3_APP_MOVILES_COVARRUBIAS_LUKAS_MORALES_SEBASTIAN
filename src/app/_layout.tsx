@@ -36,8 +36,14 @@ export default function RootLayout() {
       .then(() => {
         if (activo) setEstadoBase('ready');
       })
-      .catch(() => {
-        if (activo) setEstadoBase('error');
+      .catch((error: unknown) => {
+        if (activo) {
+          console.error(
+            '[database-init]',
+            error instanceof Error ? error.message : 'Unknown database error',
+          );
+          setEstadoBase('error');
+        }
       });
     return () => {
       activo = false;

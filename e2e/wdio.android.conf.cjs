@@ -1,5 +1,6 @@
 const { resolve } = require('node:path');
 const { pathToFileURL } = require('node:url');
+const { SevereServiceError } = require('webdriverio');
 
 const LEGACY_HELPERS_URL = pathToFileURL(
   resolve(process.cwd(), 'e2e', 'prepare-legacy-appium.mjs'),
@@ -64,8 +65,14 @@ exports.config = {
     ],
   ],
   onPrepare: async () => {
-    const { prepareLegacyAppium } = await import(LEGACY_HELPERS_URL);
-    await prepareLegacyAppium('android');
+    try {
+      const { prepareLegacyAppium } = await import(LEGACY_HELPERS_URL);
+      await prepareLegacyAppium('android');
+    } catch (error) {
+      throw new SevereServiceError(
+        error instanceof Error ? error.message : 'Android setup failed.',
+      );
+    }
   },
   onComplete: async () => {
     const { cleanupLegacyAppium } = await import(LEGACY_HELPERS_URL);
