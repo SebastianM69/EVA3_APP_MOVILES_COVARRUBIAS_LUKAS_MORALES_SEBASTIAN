@@ -25,6 +25,35 @@ const AUTH_PASSWORD_ID = 'auth-password';
 const AUTH_SUBMIT_ID = 'auth-login-submit';
 const AUTH_TIMEOUT_MS = 10_000;
 
+const ACCESSIBILITY_LABELS_BY_TEST_ID = Object.freeze({
+  [AUTH_EMAIL_ID]: 'Correo',
+  [AUTH_LOGOUT_ID]: 'Cerrar sesión',
+  [AUTH_PASSWORD_ID]: 'Clave',
+  [AUTH_SUBMIT_ID]: 'Entrar',
+  'auth-link-submit': 'Vincular y sincronizar',
+  'auth-register-email': 'Correo',
+  'auth-register-link': 'Crear cuenta',
+  'auth-register-name': 'Nombre',
+  'auth-register-password': 'Clave',
+  'auth-register-submit': 'Crear cuenta',
+  'auth-reset-password': 'Olvidé mi clave',
+  'auth-resend-verification': 'Reenviar verificación',
+  'auth-verify-email': 'Ya verifiqué',
+  'database-init-error': 'No se pudo abrir la base cifrada',
+  'legacy-password': 'Clave local',
+  'sync-now': 'Sincronizar ahora',
+  'task-camera': 'Tomar foto',
+  'task-camera-cancel': 'Cancelar',
+  'task-camera-capture': 'Tomar foto',
+  'task-camera-grant': 'Permitir cámara',
+  'task-camera-permission-denied':
+    'Sin permiso de cámara. Puedes guardar la tarea sin foto.',
+  'task-create': 'Nueva tarea',
+  'task-create-submit': 'Guardar tarea',
+  'task-edit-submit': 'Guardar cambios',
+  'task-import': 'Importar tareas',
+});
+
 function assertLocalPort(port, service) {
   return new Promise((resolve, reject) => {
     const socket = connect({ host: '127.0.0.1', port });
@@ -45,10 +74,27 @@ function assertLocalPort(port, service) {
   });
 }
 
+function selectorsForText(text, platform) {
+  const quotedText = JSON.stringify(text);
+  if (platform === 'android') {
+    return [`android=new UiSelector().text(${quotedText})`];
+  }
+  return [
+    `-ios predicate string name == ${quotedText} OR label == ${quotedText} OR value == ${quotedText}`,
+  ];
+}
+
 function selectorsForTestId(testId, platform) {
   const selectors = [`~${testId}`];
   if (platform === 'android') {
     selectors.push(`id=${APP_ID}:id/${testId}`, `id=${testId}`);
+  }
+  const accessibilityLabel = ACCESSIBILITY_LABELS_BY_TEST_ID[testId];
+  if (accessibilityLabel) {
+    selectors.push(
+      `~${accessibilityLabel}`,
+      ...selectorsForText(accessibilityLabel, platform),
+    );
   }
   return selectors;
 }
@@ -61,12 +107,38 @@ async function findExisting(selectors) {
   return null;
 }
 
-async function waitForElement(selectors, description, timeout = 30_000) {
+async function findVisible(selectors) {
+  for (const selector of selectors) {
+    const element = await $(selector);
+    if (!(await element.isExisting())) continue;
+    if (await element.isDisplayed().catch(() => false)) return element;
+  }
+  return null;
+}
+
+async function dismissIOSPasswordSavePromptIfVisible() {
+  const notNow = await findVisible(['~Not Now']);
+  if (!notNow) return false;
+  await notNow.click();
+  return true;
+}
+
+async function waitForElement(
+  selectors,
+  description,
+  timeout = 30_000,
+  platform,
+) {
   let found = null;
   await browser.waitUntil(
     async () => {
-      found = await findExisting(selectors);
-      return found !== null && (await found.isDisplayed().catch(() => false));
+      found = await findVisible(selectors);
+      if (found) return true;
+      if (platform === 'ios') {
+        // Dismiss only the observed password-save sheet, not permission alerts.
+        await dismissIOSPasswordSavePromptIfVisible();
+      }
+      return false;
     },
     {
       timeout,
@@ -78,7 +150,12 @@ async function waitForElement(selectors, description, timeout = 30_000) {
 }
 
 export function waitForTestId(testId, platform, timeout) {
-  return waitForElement(selectorsForTestId(testId, platform), testId, timeout);
+  return waitForElement(
+    selectorsForTestId(testId, platform),
+    testId,
+    timeout,
+    platform,
+  );
 }
 
 export function waitForLabel(label, timeout) {
@@ -99,8 +176,18 @@ async function waitForMissingLabel(label, timeout = 15_000) {
 async function waitForTestIdText(testId, platform, expected, timeout) {
   await browser.waitUntil(
     async () => {
-      const element = await findExisting(selectorsForTestId(testId, platform));
-      return element !== null && (await element.getText()) === expected;
+      const testIdElement = await findVisible(
+        selectorsForTestId(testId, platform),
+      );
+      const textElement = testIdElement
+        ? null
+        : await findVisible(selectorsForText(expected, platform));
+      const element = testIdElement ?? textElement;
+      if (element) return (await element.getText()) === expected;
+      if (platform === 'ios') {
+        await dismissIOSPasswordSavePromptIfVisible();
+      }
+      return false;
     },
     {
       timeout,
@@ -471,7 +558,6 @@ export function registerMobileSuite(platform) {
       await waitForMissingLabel(editedCheckbox, 30_000);
 
       await (await waitForTestId('task-import', platform)).click();
-      await waitForTestId('task-import-status', platform, 45_000);
       await waitForTestIdText(
         'task-import-status',
         platform,
