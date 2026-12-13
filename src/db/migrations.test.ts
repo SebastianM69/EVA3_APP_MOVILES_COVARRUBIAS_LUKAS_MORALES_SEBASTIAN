@@ -58,7 +58,7 @@ jest.mock('expo-sqlite', () => ({
 }));
 
 class TestDatabase {
-  readonly sqlite = new DatabaseSync(':memory:');
+  readonly sqlite: DatabaseSync;
   readonly statements: string[] = [];
   closed = false;
   keyApplied = false;
@@ -66,7 +66,10 @@ class TestDatabase {
   constructor(
     readonly databasePath: string,
     private readonly requiresKey: boolean,
-  ) {}
+    sqlite?: DatabaseSync,
+  ) {
+    this.sqlite = sqlite ?? new DatabaseSync(':memory:');
+  }
 
   async execAsync(source: string): Promise<void> {
     this.statements.push(source);
@@ -74,6 +77,7 @@ class TestDatabase {
       this.keyApplied = true;
       return;
     }
+    this.assertUnlocked(source);
     this.sqlite.exec(source);
   }
 
@@ -103,6 +107,7 @@ class TestDatabase {
     ...params: SQLInputValue[]
   ): Promise<{ lastInsertRowId: number; changes: number }> {
     this.statements.push(source);
+    this.assertUnlocked(source);
     const result = this.sqlite.prepare(source).run(...params);
     return {
       lastInsertRowId: Number(result.lastInsertRowid),
@@ -110,15 +115,17 @@ class TestDatabase {
     };
   }
 
-  async withExclusiveTransactionAsync(
-    task: (transaction: TestDatabase) => Promise<void>,
-  ): Promise<void> {
-    this.sqlite.exec('BEGIN IMMEDIATE');
+  async withTransactionAsync(task: () => Promise<void>): Promise<void> {
     try {
-      await task(this);
-      this.sqlite.exec('COMMIT');
+      await this.execAsync('BEGIN');
+      await task();
+      await this.execAsync('COMMIT');
     } catch (error) {
-      this.sqlite.exec('ROLLBACK');
+      try {
+        await this.execAsync('ROLLBACK');
+      } catch {
+        // Preserve the transaction error if rollback also fails.
+      }
       throw error;
     }
   }
@@ -144,6 +151,7 @@ const rutaCifrada = new File('file:///mock-db', DATABASE_NAME).uri;
 
 let baseCifrada: TestDatabase;
 let baseLegacy: TestDatabase;
+let transaccionesCifradas: TestDatabase[];
 
 function crearFixtureLegacy(tareaHuerfana = false): void {
   baseLegacy.sqlite.exec(`
@@ -194,6 +202,7 @@ beforeEach(() => {
 
   baseCifrada = new TestDatabase(rutaCifrada, true);
   baseLegacy = new TestDatabase(rutaLegacy, false);
+  transaccionesCifradas = [];
 
   secureStore.getItemAsync.mockImplementation(
     async (key) => claves.get(key) ?? null,
@@ -207,9 +216,18 @@ beforeEach(() => {
     if (cantidad === 16) bytes[15] = consecutivoSync++;
     return bytes;
   });
-  sqlite.openDatabaseAsync.mockImplementation(async (name) => {
+  sqlite.openDatabaseAsync.mockImplementation(async (name, options) => {
     if (name === DATABASE_NAME) {
       mockFile.paths.add(rutaCifrada);
+      if (options?.useNewConnection) {
+        const transaction = new TestDatabase(
+          rutaCifrada,
+          true,
+          baseCifrada.sqlite,
+        );
+        transaccionesCifradas.push(transaction);
+        return transaction as unknown as SQLiteDatabase;
+      }
       baseCifrada.closed = false;
       return baseCifrada as unknown as SQLiteDatabase;
     }
@@ -242,6 +260,13 @@ describe('prepararBaseDeDatos', () => {
     expect(clave).toBe('ab'.repeat(32));
     expect(baseCifrada.statements[0]).toMatch(/^PRAGMA key/);
     expect(baseCifrada.statements[1]).toBe('PRAGMA cipher_version');
+    expect(transaccionesCifradas).toHaveLength(1);
+    expect(transaccionesCifradas[0].statements.slice(0, 4)).toEqual([
+      expect.stringMatching(/^PRAGMA key/),
+      'PRAGMA cipher_version',
+      'PRAGMA foreign_keys = ON;',
+      'BEGIN',
+    ]);
     expect(
       baseCifrada.sqlite
         .prepare(

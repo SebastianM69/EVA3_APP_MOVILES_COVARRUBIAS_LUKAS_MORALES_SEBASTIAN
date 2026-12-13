@@ -62,6 +62,16 @@ class TestDatabase {
 
 let db: TestDatabase;
 let randomId: number;
+let mockTaskDatabase: TestDatabase;
+
+jest.mock('../../db/migrations', () => ({
+  conTransaccionCifrada: (
+    tarea: (mockTransaction: SQLiteDatabase) => Promise<void>,
+  ) =>
+    mockTaskDatabase.withExclusiveTransactionAsync(
+      tarea as unknown as (mockTransaction: TestDatabase) => Promise<void>,
+    ),
+}));
 
 function crearEsquema(): void {
   db.sqlite.exec(`
@@ -112,6 +122,7 @@ function crearEsquema(): void {
 
 beforeEach(() => {
   db = new TestDatabase();
+  mockTaskDatabase = db;
   randomId = 0;
   jest.mocked(getRandomBytesAsync).mockImplementation(async (length) => {
     const bytes = new Uint8Array(length).fill(0xab);

@@ -101,7 +101,10 @@ async function obtenerOCrearClave(baseCifradaExiste: boolean): Promise<string> {
   return clave;
 }
 
-async function aplicarClave(db: SQLiteDatabase, clave: string): Promise<void> {
+async function configurarCifrado(
+  db: SQLiteDatabase,
+  clave: string,
+): Promise<void> {
   // La clave hexadecimal validada evita interpolar contenido arbitrario en PRAGMA.
   await db.execAsync(`PRAGMA key = "x'${clave}'";`);
   const cifrado = await db.getFirstAsync<{ cipher_version: string }>(
@@ -110,17 +113,37 @@ async function aplicarClave(db: SQLiteDatabase, clave: string): Promise<void> {
   if (!cifrado?.cipher_version) {
     throw new Error('Este binario no tiene SQLCipher habilitado.');
   }
+  await db.execAsync('PRAGMA foreign_keys = ON;');
+}
+
+async function aplicarClave(db: SQLiteDatabase, clave: string): Promise<void> {
+  await configurarCifrado(db, clave);
 
   // La primera lectura del esquema valida que la clave abra la base existente.
   await db.getFirstAsync<{ cantidad: number }>(
     'SELECT COUNT(*) AS cantidad FROM sqlite_master',
   );
-  await db.execAsync('PRAGMA foreign_keys = ON;');
 }
 
 export async function abrirBaseCifrada(db: SQLiteDatabase): Promise<void> {
   const clave = await obtenerOCrearClave(archivoBase(DATABASE_NAME).exists);
   await aplicarClave(db, clave);
+}
+
+export async function conTransaccionCifrada(
+  tarea: (tx: SQLiteDatabase) => Promise<void>,
+): Promise<void> {
+  const clave = await obtenerOCrearClave(archivoBase(DATABASE_NAME).exists);
+  const tx = await SQLite.openDatabaseAsync(DATABASE_NAME, {
+    useNewConnection: true,
+  });
+  try {
+    // Cada conexión nueva requiere aplicar SQLCipher antes de iniciar la transacción.
+    await configurarCifrado(tx, clave);
+    await tx.withTransactionAsync(() => tarea(tx));
+  } finally {
+    await tx.closeAsync();
+  }
 }
 
 export function prepararBaseDeDatos(): Promise<void> {
@@ -192,7 +215,7 @@ export async function migrarBaseDeDatos(db: SQLiteDatabase): Promise<void> {
 
   await db.execAsync('PRAGMA foreign_keys = ON;');
   if (!archivoLegacy.exists) {
-    await db.withExclusiveTransactionAsync(async (tx) => {
+    await conTransaccionCifrada(async (tx) => {
       await crearEsquema(tx);
       await tx.execAsync(`PRAGMA user_version = ${VERSION_ESQUEMA};`);
     });
@@ -203,7 +226,7 @@ export async function migrarBaseDeDatos(db: SQLiteDatabase): Promise<void> {
   try {
     const { usuarios, tareas, sesiones } = await leerBaseLegacy(legacyDb);
     const syncIds = await Promise.all(tareas.map(() => generarSyncId()));
-    await db.withExclusiveTransactionAsync(async (tx) => {
+    await conTransaccionCifrada(async (tx) => {
       await crearEsquema(tx);
       for (const usuario of usuarios) {
         await tx.runAsync(
@@ -398,7 +421,7 @@ async function crearEsquema(db: SQLiteDatabase): Promise<void> {
 }
 
 async function migrarEsquemaV1AV2(db: SQLiteDatabase): Promise<void> {
-  await db.withExclusiveTransactionAsync(async (tx) => {
+  await conTransaccionCifrada(async (tx) => {
     const usuarios = await tx.getAllAsync<UsuarioLegacy>(
       'SELECT id, nombre, correo, clave_hash, salt, creado_en FROM usuarios ORDER BY id',
     );
@@ -495,7 +518,7 @@ async function migrarEsquemaV2AV3(db: SQLiteDatabase): Promise<void> {
   );
   const syncIds = await Promise.all(tareas.map(() => generarSyncId()));
 
-  await db.withExclusiveTransactionAsync(async (tx) => {
+  await conTransaccionCifrada(async (tx) => {
     await tx.execAsync(`
       CREATE TABLE tareas_v3 (
         id INTEGER PRIMARY KEY,
@@ -595,7 +618,7 @@ async function migrarEsquemaV2AV3(db: SQLiteDatabase): Promise<void> {
   });
 }
 async function migrarEsquemaV3AV4(db: SQLiteDatabase): Promise<void> {
-  await db.withExclusiveTransactionAsync(async (tx) => {
+  await conTransaccionCifrada(async (tx) => {
     await tx.execAsync(`
       CREATE UNIQUE INDEX IF NOT EXISTS uq_tareas_external_identity
         ON tareas (usuario_id, source, external_id)

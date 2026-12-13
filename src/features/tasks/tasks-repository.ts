@@ -1,6 +1,7 @@
 import { getRandomBytesAsync } from 'expo-crypto';
 import type { SQLiteDatabase } from 'expo-sqlite';
 
+import { conTransaccionCifrada } from '../../db/migrations';
 import type { Task, TaskCaptura, TaskInput } from './model/task';
 import { esSyncIdValido } from './sync-id';
 import type { ExternalTask } from './external-task-client';
@@ -149,7 +150,7 @@ export function crearTaskRepository(
     async crear(usuarioId, input, captura) {
       const syncId = generarSyncId(await getRandomBytesAsync(16));
       const creadaEn = new Date().toISOString();
-      await db.withExclusiveTransactionAsync(async (tx) => {
+      await conTransaccionCifrada(async (tx) => {
         await tx.runAsync(
           'INSERT INTO tareas (usuario_id, titulo, descripcion, completada, latitud, longitud, foto_uri, creada_en, sync_id, source, external_id, actualizada_en, eliminada_en, sync_state) VALUES (?, ?, ?, 0, ?, ?, ?, ?, ?, NULL, NULL, ?, NULL, ?)',
           usuarioId,
@@ -168,7 +169,7 @@ export function crearTaskRepository(
     },
 
     async actualizar(usuarioId, id, input) {
-      await db.withExclusiveTransactionAsync(async (tx) => {
+      await conTransaccionCifrada(async (tx) => {
         const fila = await tx.getFirstAsync<{ sync_id: string }>(
           'SELECT sync_id FROM tareas WHERE id = ? AND usuario_id = ? AND eliminada_en IS NULL',
           id,
@@ -190,7 +191,7 @@ export function crearTaskRepository(
     },
 
     async cambiarCompletada(usuarioId, id, completada) {
-      await db.withExclusiveTransactionAsync(async (tx) => {
+      await conTransaccionCifrada(async (tx) => {
         const fila = await tx.getFirstAsync<{ sync_id: string }>(
           'SELECT sync_id FROM tareas WHERE id = ? AND usuario_id = ? AND eliminada_en IS NULL',
           id,
@@ -211,7 +212,7 @@ export function crearTaskRepository(
     },
 
     async eliminar(usuarioId, id) {
-      await db.withExclusiveTransactionAsync(async (tx) => {
+      await conTransaccionCifrada(async (tx) => {
         const fila = await tx.getFirstAsync<{ sync_id: string }>(
           'SELECT sync_id FROM tareas WHERE id = ? AND usuario_id = ? AND eliminada_en IS NULL',
           id,
@@ -233,7 +234,7 @@ export function crearTaskRepository(
 
     async importarExternas(usuarioId, tareasExternas) {
       let importadas = 0;
-      await db.withExclusiveTransactionAsync(async (tx) => {
+      await conTransaccionCifrada(async (tx) => {
         for (const tarea of tareasExternas) {
           const externalId = String(tarea.id);
           const existente = await tx.getFirstAsync<{ id: number }>(
@@ -300,7 +301,7 @@ export function crearTaskRepository(
 
     async marcarSincronizada(uid, syncId, queuedAt) {
       let marcada = false;
-      await db.withExclusiveTransactionAsync(async (tx) => {
+      await conTransaccionCifrada(async (tx) => {
         const resultado = await tx.runAsync(
           `DELETE FROM sync_outbox
            WHERE sync_id = ? AND queued_at = ?
@@ -329,7 +330,7 @@ export function crearTaskRepository(
     },
 
     async marcarError(uid, syncId, queuedAt, error) {
-      await db.withExclusiveTransactionAsync(async (tx) => {
+      await conTransaccionCifrada(async (tx) => {
         const resultado = await tx.runAsync(
           `UPDATE sync_outbox SET attempts = attempts + 1, last_error = ?
            WHERE sync_id = ? AND queued_at = ?
@@ -362,7 +363,7 @@ export function crearTaskRepository(
       }
 
       let aplicada = false;
-      await db.withExclusiveTransactionAsync(async (tx) => {
+      await conTransaccionCifrada(async (tx) => {
         const usuario = await tx.getFirstAsync<{ id: number }>(
           'SELECT id FROM usuarios WHERE firebase_uid = ? AND email_verified = 1',
           uid,
