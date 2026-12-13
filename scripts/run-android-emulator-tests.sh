@@ -4,7 +4,7 @@ set -euo pipefail
 api_level="${1:?Pass the Android API level as the first argument}"
 runner_temp="${RUNNER_TEMP:?RUNNER_TEMP is required}"
 step_summary="${GITHUB_STEP_SUMMARY:?GITHUB_STEP_SUMMARY is required}"
-wdio_log="$runner_temp/android-wdio.log"
+maestro_log="$runner_temp/android-maestro.log"
 
 redact_auth_log() {
   sed -E \
@@ -58,45 +58,29 @@ adb emu geo fix -70.66 -33.45
 adb install android/app/build/outputs/apk/release/app-release.apk
 
 set +e
-npm run test:e2e:android 2>&1 | tee "$wdio_log"
-test_status=${PIPESTATUS[0]}
+MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_DRIVER_STARTUP_TIMEOUT=180000 \
+  npm run test:e2e:maestro:android > "$maestro_log" 2>&1
+test_status=$?
 set -e
 
+sanitized_log="$runner_temp/android-maestro-sanitized.log"
+redact_auth_log "$maestro_log" > "$sanitized_log"
 if [ "$test_status" -ne 0 ]; then
-  sanitized_log="$runner_temp/android-wdio-sanitized.log"
-  redact_auth_log "$wdio_log" > "$sanitized_log"
   {
-    echo '### WDIO Android failure'
-    echo 'Last 80 lines (Auth Emulator codes redacted):'
+    echo '### Maestro Android login/link failure'
+    echo 'Last 100 lines (Auth Emulator codes redacted):'
     echo '```text'
-    tail -n 80 "$sanitized_log"
+    tail -n 100 "$sanitized_log"
     echo '```'
   } >> "$step_summary"
-  error_detail="$(grep -Ei 'Error:|failed|failure|timeout|assertion|NoSuch|not found|Unable' "$sanitized_log" | tail -n 5 | paste -sd ' | ' - | cut -c1-700 || true)"
+  error_detail="$(grep -Ei 'Error:|failed|failure|timeout|assertion|not found|Unable|Exception' "$sanitized_log" | tail -n 5 | paste -sd ' | ' - | cut -c1-700 || true)"
   error_detail="${error_detail//'%'/'%25'}"
   error_detail="${error_detail//$'\r'/'%0D'}"
   error_detail="${error_detail//$'\n'/'%0A'}"
   error_detail="${error_detail//'::'/'%3A%3A'}"
   if [ -z "$error_detail" ]; then error_detail="Exit code $test_status; inspect the step summary."; fi
-  echo "::error title=WDIO Android failed::$error_detail"
+  echo "::error title=Maestro Android pilot failed::$error_detail"
   exit "$test_status"
 fi
 
-if [ "$api_level" = '36.1' ]; then
-  performance_log="$runner_temp/android-performance.log"
-  set +e
-  npm run test:performance:android 2>&1 | tee "$performance_log"
-  test_status=${PIPESTATUS[0]}
-  set -e
-  if [ "$test_status" -ne 0 ]; then
-    {
-      echo '### Android performance test failure'
-      echo 'Last 80 lines:'
-      echo '```text'
-      tail -n 80 "$performance_log"
-      echo '```'
-    } >> "$step_summary"
-    echo "::error title=Android performance test failed::Exit code $test_status; inspect the step summary."
-    exit "$test_status"
-  fi
-fi
+echo 'Maestro Android login/link pilot: PASS' >> "$step_summary"

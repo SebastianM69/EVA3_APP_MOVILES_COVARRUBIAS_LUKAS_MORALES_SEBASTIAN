@@ -32,10 +32,25 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: npm
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '25'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.maestro
+          key: maestro-cli-${{ runner.os }}-2.13.0
+      - name: Install Maestro CLI
+        env:
+          MAESTRO_VERSION: 2.13.0
+          MAESTRO_CLI_NO_ANALYTICS: '1'
+        shell: bash
+        run: |
+          if [ ! -x "$HOME/.maestro/bin/maestro" ]; then
+            curl -fsSL "https://get.maestro.mobile.dev" | bash
+          fi
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+          "$HOME/.maestro/bin/maestro" --version
       - run: npm ci
       - run: npx expo install --check
       - run: npm run typecheck
@@ -46,7 +61,7 @@ jobs:
       - run: npm run test:security
 
   android:
-    name: Android API ${{ matrix.api-level }} / Appium
+    name: Android API ${{ matrix.api-level }} / Maestro E2E
     runs-on: ubuntu-22.04
     timeout-minutes: 90
     strategy:
@@ -146,8 +161,21 @@ jobs:
       - name: Build Release APK
         working-directory: android
         run: ./gradlew --no-daemon assembleRelease
-      - name: Install Appium Android driver
-        run: npx appium driver install uiautomator2@10.8.5
+      - uses: actions/cache@v4
+        with:
+          path: ~/.maestro
+          key: maestro-cli-${{ runner.os }}-2.13.0
+      - name: Install Maestro CLI
+        env:
+          MAESTRO_VERSION: 2.13.0
+          MAESTRO_CLI_NO_ANALYTICS: '1'
+        shell: bash
+        run: |
+          if [ ! -x "$HOME/.maestro/bin/maestro" ]; then
+            curl -fsSL "https://get.maestro.mobile.dev" | bash
+          fi
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+          "$HOME/.maestro/bin/maestro" --version
       - name: Use JDK 25 for Firebase Auth emulator
         uses: actions/setup-java@v5
         with:
@@ -187,11 +215,8 @@ jobs:
           if [ -f "$RUNNER_TEMP/android-sdkmanager.log" ]; then
             tail -n 1000 "$RUNNER_TEMP/android-sdkmanager.log" > artifacts/android-sdkmanager-tail.log
           fi
-          if [ -f "$RUNNER_TEMP/android-wdio.log" ]; then
-            sed -E -e 's#To verify the email address .*#Auth Emulator verification link [REDACTED]#' -e 's#To reset the password for .*#Auth Emulator password reset link [REDACTED]#' -e 's#oobCode=[^&[:space:]]+#oobCode=[REDACTED]#g' -e 's#idToken=[^&[:space:]]+#idToken=[REDACTED]#g' -e 's#refreshToken=[^&[:space:]]+#refreshToken=[REDACTED]#g' -e 's#[[:alnum:]._%+-]+@example\.test#[TEST_EMAIL]#g' "$RUNNER_TEMP/android-wdio.log" | tail -n 1000 > artifacts/android-wdio-tail.log
-          fi
-          if [ -f "$RUNNER_TEMP/android-performance.log" ]; then
-            tail -n 1000 "$RUNNER_TEMP/android-performance.log" > artifacts/android-performance-tail.log
+          if [ -f "$RUNNER_TEMP/android-maestro-sanitized.log" ]; then
+            tail -n 1000 "$RUNNER_TEMP/android-maestro-sanitized.log" > artifacts/android-maestro-tail.log
           fi
           if [ -f "$RUNNER_TEMP/android-emulator-startup.log" ]; then
             tail -n 100 "$RUNNER_TEMP/android-emulator-startup.log" > artifacts/android-emulator-startup-tail.log
@@ -244,7 +269,7 @@ jobs:
           retention-days: 14
 
   ios:
-    name: iOS Simulator / Appium
+    name: iOS Simulator / Maestro E2E
     runs-on: macos-latest
     timeout-minutes: 90
     steps:
@@ -257,6 +282,21 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
+      - uses: actions/cache@v4
+        with:
+          path: ~/.maestro
+          key: maestro-cli-${{ runner.os }}-2.13.0
+      - name: Install Maestro CLI
+        env:
+          MAESTRO_VERSION: 2.13.0
+          MAESTRO_CLI_NO_ANALYTICS: '1'
+        shell: bash
+        run: |
+          if [ ! -x "$HOME/.maestro/bin/maestro" ]; then
+            curl -fsSL "https://get.maestro.mobile.dev" | bash
+          fi
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+          "$HOME/.maestro/bin/maestro" --version
       - run: npm ci
       - run: npx expo install --check
       - name: Generate native iOS project
@@ -315,37 +355,45 @@ jobs:
           APP_PATH="$(find "$DERIVED_DATA/Build/Products/Release-iphonesimulator" -maxdepth 1 -name '*.app' -print -quit)"
           test -d "$APP_PATH"
           xcrun simctl install "${{ steps.simulator.outputs.udid }}" "$APP_PATH"
-      - name: Install Appium iOS driver
-        run: npx appium driver install xcuitest@13.9.8
-      - name: Run WDIO against local emulators
+      - name: Run Maestro login/link pilot
         env:
           IOS_SIMULATOR_UDID: ${{ steps.simulator.outputs.udid }}
+          MAESTRO_CLI_NO_ANALYTICS: '1'
+          MAESTRO_DRIVER_STARTUP_TIMEOUT: '180000'
         shell: bash
         run: |
-          IOS_WDIO_LOG="$RUNNER_TEMP/ios-wdio.log"
+          IOS_MAESTRO_LOG="$RUNNER_TEMP/ios-maestro.log"
           set +e
-          npm run test:e2e:ios 2>&1 | tee "$IOS_WDIO_LOG"
-          TEST_STATUS=${PIPESTATUS[0]}
+          npm run test:e2e:maestro:ios > "$IOS_MAESTRO_LOG" 2>&1
+          TEST_STATUS=$?
           set -e
+          SANITIZED_LOG="$RUNNER_TEMP/ios-maestro-sanitized.log"
+          sed -E \
+            -e 's#To verify the email address .*#Auth Emulator verification link [REDACTED]#' \
+            -e 's#To reset the password for .*#Auth Emulator password reset link [REDACTED]#' \
+            -e 's#oobCode=[^&[:space:]]+#oobCode=[REDACTED]#g' \
+            -e 's#idToken=[^&[:space:]]+#idToken=[REDACTED]#g' \
+            -e 's#refreshToken=[^&[:space:]]+#refreshToken=[REDACTED]#g' \
+            -e 's#[[:alnum:]._%+-]+@example\.test#[TEST_EMAIL]#g' \
+            "$IOS_MAESTRO_LOG" > "$SANITIZED_LOG"
           if [ "$TEST_STATUS" -ne 0 ]; then
             {
-              echo '### WDIO iOS failure'
-              echo 'Last 80 lines (Auth Emulator codes redacted):'
+              echo '### Maestro iOS login/link failure'
+              echo 'Last 100 lines (Auth Emulator codes redacted):'
               echo '```text'
-              sed -E -e 's#To verify the email address .*#Auth Emulator verification link [REDACTED]#' -e 's#To reset the password for .*#Auth Emulator password reset link [REDACTED]#' -e 's#oobCode=[^&[:space:]]+#oobCode=[REDACTED]#g' -e 's#idToken=[^&[:space:]]+#idToken=[REDACTED]#g' -e 's#refreshToken=[^&[:space:]]+#refreshToken=[REDACTED]#g' -e 's#[[:alnum:]._%+-]+@example\.test#[TEST_EMAIL]#g' "$IOS_WDIO_LOG" | tail -n 80
+              tail -n 100 "$SANITIZED_LOG"
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
-            SANITIZED_LOG="$RUNNER_TEMP/ios-wdio-sanitized.log"
-            sed -E -e 's#To verify the email address .*#Auth Emulator verification link [REDACTED]#' -e 's#To reset the password for .*#Auth Emulator password reset link [REDACTED]#' -e 's#oobCode=[^&[:space:]]+#oobCode=[REDACTED]#g' -e 's#idToken=[^&[:space:]]+#idToken=[REDACTED]#g' -e 's#refreshToken=[^&[:space:]]+#refreshToken=[REDACTED]#g' -e 's#[[:alnum:]._%+-]+@example\.test#[TEST_EMAIL]#g' "$IOS_WDIO_LOG" > "$SANITIZED_LOG"
-            ERROR_DETAIL="$(grep -Ei 'Error:|failed|failure|timeout|assertion|NoSuch|not found|Unable' "$SANITIZED_LOG" | tail -n 5 | paste -sd ' | ' - | cut -c1-700 || true)"
+            ERROR_DETAIL="$(grep -Ei 'Error:|failed|failure|timeout|assertion|not found|Unable|Exception' "$SANITIZED_LOG" | tail -n 5 | paste -sd ' | ' - | cut -c1-700 || true)"
             ERROR_DETAIL="${ERROR_DETAIL//'%'/'%25'}"
             ERROR_DETAIL="${ERROR_DETAIL//$'\r'/'%0D'}"
             ERROR_DETAIL="${ERROR_DETAIL//$'\n'/'%0A'}"
             ERROR_DETAIL="${ERROR_DETAIL//'::'/'%3A%3A'}"
-            if [ -z "$ERROR_DETAIL" ]; then ERROR_DETAIL="Exit code $TEST_STATUS; inspect the step summary."; fi
-            echo "::error title=WDIO iOS failed::$ERROR_DETAIL"
+            if [ -z "$ERROR_DETAIL" ]; then ERROR_DETAIL="Exit code $TEST_STATUS; inspect the step summary and Maestro artifacts."; fi
+            echo "::error title=Maestro iOS pilot failed::$ERROR_DETAIL"
             exit "$TEST_STATUS"
           fi
+          echo 'Maestro iOS login/link pilot: PASS' >> "$GITHUB_STEP_SUMMARY"
       - name: Capture iOS diagnostics
         if: always()
         run: |
@@ -353,8 +401,8 @@ jobs:
           if [ -f "$RUNNER_TEMP/ios-xcodebuild.log" ]; then
             tail -n 1000 "$RUNNER_TEMP/ios-xcodebuild.log" > artifacts/ios-xcodebuild-tail.log
           fi
-          if [ -f "$RUNNER_TEMP/ios-wdio.log" ]; then
-            sed -E -e 's#To verify the email address .*#Auth Emulator verification link [REDACTED]#' -e 's#To reset the password for .*#Auth Emulator password reset link [REDACTED]#' -e 's#oobCode=[^&[:space:]]+#oobCode=[REDACTED]#g' -e 's#idToken=[^&[:space:]]+#idToken=[REDACTED]#g' -e 's#refreshToken=[^&[:space:]]+#refreshToken=[REDACTED]#g' -e 's#[[:alnum:]._%+-]+@example\.test#[TEST_EMAIL]#g' "$RUNNER_TEMP/ios-wdio.log" | tail -n 1000 > artifacts/ios-wdio-tail.log
+          if [ -f "$RUNNER_TEMP/ios-maestro-sanitized.log" ]; then
+            tail -n 1000 "$RUNNER_TEMP/ios-maestro-sanitized.log" > artifacts/ios-maestro-tail.log
           fi
           xcrun simctl spawn booted log show --last 10m --style compact > artifacts/ios-system.log || true
       - uses: actions/upload-artifact@v4

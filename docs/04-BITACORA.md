@@ -1353,3 +1353,28 @@ Autorización expresa del usuario para iniciar la etapa de implementación.
 - **Archivos cambiados:** `.github/workflows/u3-mobile-ci.yml`, `src/db/migrations.ts`, `src/db/migrations.test.ts`, `src/features/tasks/tasks-repository.ts`, `src/features/tasks/tasks-repository.test.ts`, `README.md`, `docs/03-PLAN-PRUEBAS.md`, `docs/04-BITACORA.md`.
 - **Siguiente paso:** commit/push selectivo a EVA3 y monitorear Quality, Android API36.1/37.0 e iOS hasta completar.
 - **Commit de código:** `7c7c9fa444` (`fix(ci): habilita SecureStore y SQLCipher en Appium`). Documentación incluida en este checkpoint.
+
+## CHK-067 — Run 10 post-fix sin verde móvil
+
+- **Fecha:** 2026-12-13.
+- **Run:** `49164451831`, commit `c22df59` en EVA3.
+- **Estado:** `VALIDACIÓN PARCIAL`. Quality PASS; Android API36.1, Android API37.0 e iOS fallaron en Appium/WDIO.
+- **Evidencia:** Android Release APK builds PASS en ambas API. Annotations: `La app no llegó a una pantalla de sesión reconocible` en ambos jobs; `Spec Files 0 passed, 1 failed`. iOS Release build/install PASS; WDIO falló tras 7:42 esperando `auth-logout`, con `0 passed, 1 failed`. No se reportó error de build iOS.
+- **Logs:** artifacts `android-api-36.1-evidence` (ID `16698351879`), `android-api-37.0-evidence` (ID `16698223114`) e `ios-simulator-evidence` (ID `16699511529`) fueron subidos. API download devolvió HTTP 401; jobs logs devolvieron HTTP 403; los ZIP no existen en `Downloads` local. No se consultaron credenciales.
+- **Causa raíz:** `NO CONFIRMADA` para estos tres fallos post-fix. No inferir que son SQLCipher, SecureStore ni selectors sin Logcat/Appium/system logs.
+- **Intentos/verificación:** run #10 revalidó el build iOS ad-hoc y builds Android; Quality PASS. Appium no pasó. Gates locales del commit previo: 2 suites/13 pruebas, typecheck, ESLint focal y `format:check` PASS.
+- **Siguiente paso:** obtener los tres ZIPs del run #10 desde GitHub Actions y correlacionar screenshot, `android-js-logcat`, `ios-wdio-tail` y `ios-system.log`; corregir solo la causa demostrada. No publicar otra hipótesis.
+
+## CHK-068 — Piloto Maestro preparado y cleartext Android como causa candidata
+
+- **Fecha:** 2026-12-13.
+- **Decisión:** detener las ejecuciones Appium durante la evaluación Maestro. El piloto no autoriza afirmar que la suite completa fue migrada.
+- **Antecedente:** CHK-067/run `49164451831` quedó `VALIDACIÓN PARCIAL`; Quality/builds PASS y suites WDIO/Appium fallidas. La causa raíz de esos fallos sigue `NO CONFIRMADA`.
+- **Hipótesis Android:** la app conecta Firebase Auth Emulator por HTTP a `10.0.2.2:9099`; Firebase documenta ese host para Android Emulator. Android 9+ bloquea cleartext por defecto. Esto hace de la política de red una causa candidata, no una confirmación del fallo anterior.
+- **Corrección local:** `expo-build-properties` fija `android.usesCleartextTraffic` a `true` solo con `EXPO_PUBLIC_USE_FIREBASE_EMULATORS=true`; con `false` devuelve `false`. El cambio evita permitir cleartext en builds sin emuladores.
+- **Maestro:** CLI `2.13.0` instalada y verificada. CI está preparado para el piloto login/vínculo en Android API36.1/37.0 e iOS; el run aún no se ejecutó. Appium/WDIO permanece en el repo como suite heredada, sin ejecución.
+- **Verificaciones PASS:** `npm run typecheck`, `npm run lint`, `npm run format:check`, `node --check scripts/run-maestro-pilot.mjs`, `bash -n scripts/run-android-emulator-tests.sh`; `npx expo config --type prebuild --json` con bandera true/false; `npx expo prebuild --platform android --no-install`; Gradle `:app:processReleaseMainManifest` con `ANDROID_HOME` configurado; manifest combinado contiene `android:usesCleartextTraffic="true"`; `maestro --version` devuelve `2.13.0`.
+- **Límite:** no hay AVD/dispositivo local; no se ejecutó UI Maestro ni un build Release APK completo. No se confirmó end-to-end que cleartext fuera la raíz del fallo previo.
+- **Cobertura pendiente:** registrar/verificar/reset, CRUD/filtros, importación, permisos, aislamiento, offline/sync y pruebas de rendimiento aún no están en Maestro.
+- **Fuentes:** [Android cleartext](https://developer.android.com/privacy-and-security/security-config), [Firebase Auth Emulator](https://firebase.google.com/docs/emulator-suite/connect_auth), [Expo BuildProperties SDK 58](https://docs.expo.dev/versions/v58.0.0/sdk/build-properties/) y [instalación oficial Maestro](https://docs.maestro.dev/maestro-cli/how-to-install-maestro-cli).
+- **Siguiente paso:** revisar `maestro-pilot` Android API36.1/37.0 e iOS después del push; si el piloto falla, corregir según logs. Si pasa, decidir con evidencia si portar el resto de la suite. No lanzar Appium.

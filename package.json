@@ -5,6 +5,7 @@
   "dependencies": {
     "@react-native-async-storage/async-storage": "2.2.0",
     "expo": "~58.1.3",
+    "expo-build-properties": "~58.0.12",
     "expo-camera": "~58.0.15",
     "expo-constants": "~58.0.14",
     "expo-crypto": "~58.0.9",
@@ -64,9 +65,11 @@
     "audit:security": "npm audit --audit-level=high",
     "test:e2e:android": "firebase emulators:exec --only auth,firestore --project demo-eva2-rules --config firebase.json \"wdio run e2e/wdio.android.conf.cjs\"",
     "test:e2e:ios": "firebase emulators:exec --only auth,firestore --project demo-eva2-rules --config firebase.json \"wdio run e2e/wdio.ios.conf.cjs\"",
+    "test:e2e:maestro:android": "firebase emulators:exec --only auth,firestore --project demo-eva2-rules --config firebase.json \"node scripts/run-maestro-pilot.mjs android\"",
+    "test:e2e:maestro:ios": "firebase emulators:exec --only auth,firestore --project demo-eva2-rules --config firebase.json \"node scripts/run-maestro-pilot.mjs ios\"",
     "test:performance:android": "firebase emulators:exec --only auth,firestore --project demo-eva2-rules --config firebase.json \"wdio run e2e/wdio.performance.android.conf.cjs\"",
     "lint": "eslint .",
-    "format:check": "prettier --check src package.json app.json tsconfig.json eslint.config.js .prettierrc.json README.md AGENTS.md docs firebase.json scripts/firestore-rules.rules.test.mjs scripts/patch-expo-modules-scan-timeout.mjs e2e .github/workflows/u3-mobile-ci.yml"
+    "format:check": "prettier --check src package.json app.json app.config.js tsconfig.json eslint.config.js .prettierrc.json README.md AGENTS.md docs firebase.json scripts/firestore-rules.rules.test.mjs scripts/patch-expo-modules-scan-timeout.mjs scripts/run-maestro-pilot.mjs e2e .github/workflows/u3-mobile-ci.yml"
   },
   "overrides": {
     "tar": "8.1.8"

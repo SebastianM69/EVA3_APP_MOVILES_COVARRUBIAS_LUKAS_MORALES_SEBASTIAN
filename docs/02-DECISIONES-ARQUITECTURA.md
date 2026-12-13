@@ -107,18 +107,20 @@ La tabla registra tecnologías y evidencia disponible; no afirma superioridad ni
 
 Las decisiones U3-D-01 a U3-D-11 fueron aprobadas en el plan U3 y se justifican individualmente en `README.md`. Esta sección fija los contratos vigentes. SQLCipher tiene migración Jest 5/5 y build nativo pendiente por Windows. Auth/vínculo y sync local-first tienen pruebas unitarias; Auth/Firestore Emulator y configuración remota siguen pendientes.
 
-| ID      | Contrato aprobado                                                                                                             |
-| ------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| U3-D-01 | Conservar React Native + Expo; no migrar a Ionic/Capacitor.                                                                   |
-| U3-D-02 | README como informe de hasta seis páginas más guía; publicación completa en GitHub, sin ZIP/RAR.                              |
-| U3-D-03 | Firebase Authentication email/password + Firestore; email verificado y reglas por UID; sin cuenta de servicio.                |
-| U3-D-04 | SQLCipher con clave aleatoria de 256 bits en SecureStore; migración legacy transaccional y fail-safe.                         |
-| U3-D-05 | Vincular legacy solo tras reautenticación local y correo normalizado coincidente/verificado; conservar modo local si falla.   |
-| U3-D-06 | SQLite local-first, outbox, `onSnapshot`, tombstones y última escritura aceptada por servidor; los conflictos no se fusionan. |
-| U3-D-07 | Importación manual JSONPlaceholder `GET /todos?_limit=10`, validada e idempotente por `source/external_id`.                   |
-| U3-D-08 | Firestore no recibe foto, URI, latitud ni longitud; esos datos permanecen locales.                                            |
-| U3-D-09 | GitHub Actions Android API 36.1/37.0 + iOS Simulator, Appium/WDIO y action Android fijada por SHA.                            |
-| U3-D-10 | IDs `com.sebastianm69.eva2todo`, permisos iOS explícitos y test IDs estables para automatización.                             |
-| U3-D-11 | Node 24.22.1, WebdriverIO 10.2.0, Appium 4.1.0, UiAutomator2 10.8.5, XCUITest 13.9.8 y action Android fijada.                 |
+| ID      | Contrato aprobado                                                                                                                 |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| U3-D-01 | Conservar React Native + Expo; no migrar a Ionic/Capacitor.                                                                       |
+| U3-D-02 | README como informe de hasta seis páginas más guía; publicación completa en GitHub, sin ZIP/RAR.                                  |
+| U3-D-03 | Firebase Authentication email/password + Firestore; email verificado y reglas por UID; sin cuenta de servicio.                    |
+| U3-D-04 | SQLCipher con clave aleatoria de 256 bits en SecureStore; migración legacy transaccional y fail-safe.                             |
+| U3-D-05 | Vincular legacy solo tras reautenticación local y correo normalizado coincidente/verificado; conservar modo local si falla.       |
+| U3-D-06 | SQLite local-first, outbox, `onSnapshot`, tombstones y última escritura aceptada por servidor; los conflictos no se fusionan.     |
+| U3-D-07 | Importación manual JSONPlaceholder `GET /todos?_limit=10`, validada e idempotente por `source/external_id`.                       |
+| U3-D-08 | Firestore no recibe foto, URI, latitud ni longitud; esos datos permanecen locales.                                                |
+| U3-D-09 | GitHub Actions Android API 36.1/37.0 + iOS Simulator; piloto Maestro 2.13.0. Appium/WDIO quedó supersedido durante la evaluación. |
+| U3-D-10 | IDs `com.sebastianm69.eva2todo`, permisos iOS explícitos y test IDs/labels estables para automatización UI.                       |
+| U3-D-11 | Node 24.22.1 y Maestro CLI 2.13.0 (Java 17+); WDIO/Appium y drivers quedan heredados, sin ejecución.                              |
+| U3-D-12 | Piloto Maestro limitado a login/vínculo; evaluar paridad antes de migrar el resto de la suite.                                    |
+| U3-D-13 | Cleartext HTTP habilitado solo en builds Android con Firebase Emulator; producción mantiene el valor `false`.                     |
 
-**Riesgos aprobados que no se deben ocultar:** LWW puede sobrescribir ediciones concurrentes; perder la clave SecureStore deja ilegible SQLCipher; fotos/GPS no se sincronizan; Email/Password depende de Firebase; CI iOS depende del runtime macOS; el repositorio público expone todo lo versionado. Los criterios de pruebas y las fuentes están en `README.md`.
+**Riesgos aprobados que no se deben ocultar:** LWW puede sobrescribir ediciones concurrentes; perder la clave SecureStore deja ilegible SQLCipher; fotos/GPS no se sincronizan; Email/Password depende de Firebase; CI iOS depende del runtime macOS; el build de prueba con emuladores permite HTTP y no debe publicarse como producción; el repositorio público expone todo lo versionado. Los criterios de pruebas y las fuentes están en `README.md`.

@@ -67,14 +67,14 @@ La tabla siguiente conserva decisiones de la implementación U2. Las excepciones
 
 ### 2.1. Cambios aprobados para U3
 
-- Stack: React Native + Expo permanece; Firebase Authentication + Cloud Firestore, SQLCipher, `expo-dev-client`, `expo-secure-store`, AsyncStorage, importación JSONPlaceholder, reglas/Emulator Suite y Appium/WDIO quedan aprobados dentro del plan U3.
+- Stack: React Native + Expo permanece; Firebase Authentication + Cloud Firestore, SQLCipher, `expo-dev-client`, `expo-secure-store`, AsyncStorage, importación JSONPlaceholder y reglas/Emulator Suite quedan aprobados. Maestro está en evaluación E2E; Appium/WDIO quedan como referencia y no deben ejecutarse sin autorización explícita.
 - Las versiones fijadas y scripts objetivo constan en `README.md` y `docs/02`. Las dependencias Expo se instalan con `npx expo install`; no agregar dependencias fuera del plan sin autorización.
 - Las nuevas rutas/capas deben limitarse a auth/vínculo, sincronización, importación, pruebas y configuración declaradas en U3; no ampliar el producto.
 - API key Firebase cliente no equivale a secreto de servicio. No incluir claves privadas, `.env.local`, credenciales de servicio o PII en Git, logs o payloads externos.
 
 **Prohibido fuera del plan aprobado:** cambiar frameworks, añadir servicios/capacidades no listados, alterar navegación existente sin necesidad U3, debilitar pruebas o reglas, guardar secretos, conectar pruebas ofensivas a producción, usar `--force` o reescribir historial.
 
-- **Versiones:** paquetes Expo se instalan con `npx expo install <paquete>` y se validan con `npx expo install --check`. U3 fija Node `24.22.1`, WDIO `10.2.0`, Appium `4.1.0`, UiAutomator2 `10.8.5`, XCUITest `13.9.8` y la acción Android por SHA, según `README.md`. Para esta sesión Context7 no estaba conectado; se consultaron fuentes oficiales Expo/Firebase/Appium/WDIO/GitHub y metadata npm para las versiones fijadas. Registrar cualquier futura falta de fuente con `CONTEXT7_NO_DISPONIBLE`.
+- **Versiones:** paquetes Expo se instalan con `npx expo install <paquete>` y se validan con `npx expo install --check`. CI fija Node `24.22.1` y Maestro CLI `2.13.0` (Java 17+); WDIO `10.2.0`, Appium `4.1.0`, UiAutomator2 `10.8.5` y XCUITest `13.9.8` permanecen solo en la suite heredada, sin ejecución. Mantener la acción Android fijada por SHA. Context7 no estaba conectado; registrar fuentes oficiales y cualquier falta de consulta con `CONTEXT7_NO_DISPONIBLE`.
 
 ## 3. Context7 obligatorio
 
@@ -213,7 +213,7 @@ No reportar como creado, probado, publicado o aprobado nada que no se haya verif
 
 - El baseline U2 estaba en `main`, `HEAD=8f7b9a0` antes de publicar CHK-050. Los seis cambios documentales se publicaron en `4f82bf7`; el clon de trabajo U3 parte de ese commit. Verificar el estado real antes de cada commit/push.
 - RF-01 a RF-13, SQLite, autenticación local, CRUD, cámara y GPS pertenecen al baseline U2. La estructura inicial está en `src/app/`, `src/components/`, `src/db/`, `src/features/auth/`, `src/features/tasks/`, `src/features/camera/`, `src/features/location/` y `src/theme/`.
-- U3 está autorizado y en desarrollo; el estado vigente, scripts ejecutados y evidencias constan en `README.md` y en el nuevo checkpoint de `docs/04`. No afirmar build nativo, migración cifrada, Rules Emulator, Appium o CI hasta observar sus resultados.
+- U3 está autorizado y en desarrollo; el estado vigente, scripts ejecutados y evidencias constan en `README.md` y en el checkpoint más reciente de `docs/04`. No afirmar build nativo, migración cifrada, Rules Emulator, Maestro/Appium o CI hasta observar sus resultados.
 - Context7 MCP no estaba conectado en el preflight U3 (`o2ctl mcp list`: sin servidores); se consultó la documentación oficial conforme a la sección 3. No afirmar consulta Context7.
 - **Repositorios:** `origin` es EVA3 (`https://github.com/SebastianM69/EVA3_APP_MOVILES_COVARRUBIAS_LUKAS_MORALES_SEBASTIAN.git`); `eva2-base` es EVA2, solo fuente y sin URL de push. Registrar toda discrepancia o publicación histórica en `docs/04-BITACORA.md`.
 

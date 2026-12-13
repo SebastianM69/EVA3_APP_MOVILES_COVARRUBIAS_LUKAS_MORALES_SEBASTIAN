@@ -31,7 +31,7 @@ El objetivo de trabajo es evidenciar el descriptor **Sobresaliente (90–100 %) 
 | ----------------------------------------------- | -----: | --------------------------------------------------------------------------------------------------- | ------------------------- |
 | Entornos complejos y varios sistemas            |     30 | AVD Android API 36.1 y 37.0, iOS Simulator CI, perfiles/permisos/red y logs                         | Pendiente de ejecución    |
 | Depuración de problemas complejos y rendimiento |     40 | Fallo reproducible, causa raíz, regresión, DevTools/Logcat y comparación de mediana para 100 tareas | Pendiente de ejecución    |
-| Automatización sofisticada y continua           |     30 | Jest, Firebase Emulator Rules, Appium Android/iOS, artefactos y workflow verde                      | Pendiente de ejecución    |
+| Automatización sofisticada y continua           |     30 | Jest, Firebase Rules Emulator, Maestro Android/iOS, artefactos y workflow verde                     | Pendiente de ejecución    |
 
 ## Arquitectura resumida
 
@@ -56,21 +56,23 @@ SQLite mantiene lectura y escritura offline. Una outbox reintenta cambios al rec
 - Sincronización local-first con outbox, snapshots, tombstones y última escritura aceptada por servidor.
 - JSONPlaceholder `GET /todos?_limit=10`; importación idempotente por origen e ID externo.
 - Fotos y GPS permanecen locales; no se usa Firebase Storage.
-- GitHub Actions ejecutará Android API 36.1/37.0 e iOS Simulator, más pruebas Appium y artefactos.
+- GitHub Actions ejecuta Android API 36.1/37.0 e iOS Simulator con un piloto Maestro 2.13.0; la cobertura E2E completa sigue pendiente.
 
 La elección, necesidad, alternativa descartada, tradeoff, evidencia y fuente oficial de cada decisión están en [Decisiones de diseño U3 y justificación](#decisiones-de-diseño-u3-y-justificación).
 
 ## Resultado U3
 
-**Auth Emulator local:** verificación de correo, reset de clave y eliminación de cuenta sintética PASS. La validación Appium/CI completa sigue pendiente; el run más reciente `49156609992` también terminó sin jobs móviles verdes.
+**Auth Emulator local:** verificación de correo, reset de clave y eliminación de cuenta sintética PASS. El último run WDIO/Appium `49164451831` sigue como antecedente fallido; Appium queda pausado durante la evaluación Maestro.
 
 **Estado U3:** SQLCipher, clave en SecureStore, migración legacy, Firebase Auth/vínculo, sync local-first e importador están implementados. Antes de importar: Jest 11 suites/41 PASS. Paso 6: 5 suites/27 PASS y smoke JSONPlaceholder HTTP 200/10 tareas. Paso 8 local: `npm ci`, Jest `13` suites/`54` PASS, typecheck, lint, `format:check`, Expo install-check, Android prebuild y Rules Emulator `7/7` PASS. Auth Emulator helper smoke PASS. Auditoría: 50 vulnerabilidades moderadas/0 altas en árbol completo y 20 moderadas/0 altas con `--omit=dev`.
 
-**Entorno local:** Node `24.19.0` no cumple WDIO `24.22.1`; no hay AVD ni dispositivo conectado. El build Android Release local no terminó por CMake/Codegen y rutas Windows; SQLCipher no se verificó en dispositivo. Firebase productivo y sync real siguen pendientes.
+**Entorno local:** Node `24.19.0` no cumple el engine del WDIO heredado; no hay AVD ni dispositivo conectado, así que Maestro UI local no se ejecutó. Maestro CLI `2.13.0` está instalado. Prebuild Android y `:app:processReleaseMainManifest` pasan; build APK Release completo y SQLCipher en dispositivo siguen sin validar. Firebase productivo y sync real siguen pendientes.
 
-**CI:** run `49151152500` (`e2ce479`) terminó con Quality PASS, Android Release builds PASS pero Appium falló al reconocer sesión; iOS falló antes de `xcodebuild`. El run más reciente `49156609992` (`94cbc21`) también terminó en failure: Quality PASS; Android API36.1/37.0 boot y Release builds PASS, pero Appium falla con `Error code 26: file is not a database`; iOS Release build PASS, pero SecureStore falla por falta de `application-identifier` y `keychain-access-groups` (`errSecMissingEntitlement`, `-34018`).
+**CI:** run `49164451831` (`c22df59`): Quality PASS; Android API36.1/37.0 Release builds PASS, pero Appium falla con `La app no llegó a una pantalla de sesión reconocible`; iOS Release build/install PASS, pero WDIO falla esperando `auth-logout` (0 specs completados). El arreglo de firma y PRAGMA ya está en el binario, pero la suite aún no está verde. Artifacts Android/iOS están subidos; acceso directo a logs/ZIP responde 401 y no están en Descargas. Las causas de estos fallos post-fix siguen sin confirmar.
 
-**Correcciones locales pendientes de validar en CI:** cada conexión transaccional SQLCipher recibe su `PRAGMA key` y `foreign_keys`; iOS Simulator usa firma ad-hoc (`CODE_SIGNING_ALLOWED=YES`, `CODE_SIGN_IDENTITY=-`) para permitir SecureStore. Pruebas focales `2` suites/`13` tests, typecheck, ESLint focal y `format:check` locales PASS. No se ejecutó Appium post-fix; no declarar CI verde hasta que quality y los tres jobs móviles pasen.
+**Piloto Maestro (estado local, 2026-12-13):** el siguiente workflow ejecutará login/vínculo en Android API36.1/37.0 e iOS. `npm run typecheck`, `npm run lint`, `npm run format:check`, `node --check scripts/run-maestro-pilot.mjs`, `bash -n scripts/run-android-emulator-tests.sh`, Expo config con emuladores true/false, prebuild y `:app:processReleaseMainManifest` pasan; `maestro --version` devuelve `2.13.0`. No hay AVD local ni ejecución E2E Maestro todavía. HTTP cleartext es una causa candidata, no confirmada end-to-end. Registro/verificación/reset, CRUD, filtros, importación, permisos, aislamiento, offline/sync y rendimiento siguen sin portar; no afirmar cobertura completa ni CI verde.
+
+**Correcciones locales pendientes de confirmar con evidencia:** el commit `c22df59` aplica clave SQLCipher por conexión y firma ad-hoc iOS. En run `49164451831` ambos APK se compilaron; los fallos Appium persisten. No se encontró causa raíz de esos fallos porque annotations son genéricas y logs/ZIP devuelven 401. Gates locales PASS; no declarar CI verde hasta validar Quality y los tres jobs móviles.
 
 # Guía técnica completa
 
@@ -151,19 +153,20 @@ EXPO_PUBLIC_USE_FIREBASE_EMULATORS=true
 
 ## 5. Scripts disponibles
 
-| Script                                      | Uso                                                                              |
-| ------------------------------------------- | -------------------------------------------------------------------------------- |
-| `start`                                     | `expo start`                                                                     |
-| `android`, `android:release`                | Build/run Android                                                                |
-| `ios`, `ios:release`                        | Build/run iOS                                                                    |
-| `firebase:emulators`                        | Auth + Firestore en `demo-eva2-rules`                                            |
-| `test:security`                             | Rules Unit Testing contra Firestore Emulator                                     |
-| `audit:security`                            | npm audit con umbral alto/crítico                                                |
-| `test:e2e:android`, `test:e2e:ios`          | WDIO Android/iOS; Appium service, JUnit y capturas                               |
-| `test:performance:android`                  | Lista local de 100 tareas, tres relanzamientos por tamaño de lista; métrica JSON |
-| `typecheck`, `lint`, `format:check`, `test` | Gates estáticos y Jest                                                           |
+| Script                                             | Uso                                                                                        |
+| -------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `start`                                            | `expo start`                                                                               |
+| `android`, `android:release`                       | Build/run Android                                                                          |
+| `ios`, `ios:release`                               | Build/run iOS                                                                              |
+| `firebase:emulators`                               | Auth + Firestore en `demo-eva2-rules`                                                      |
+| `test:security`                                    | Rules Unit Testing contra Firestore Emulator                                               |
+| `audit:security`                                   | npm audit con umbral alto/crítico                                                          |
+| `test:e2e:maestro:android`, `test:e2e:maestro:ios` | Piloto Maestro login/vínculo; requiere emulador/simulador activo y Auth/Firestore Emulator |
+| `test:e2e:android`, `test:e2e:ios`                 | Suite WDIO/Appium heredada; no se ejecuta durante la evaluación Maestro                    |
+| `test:performance:android`                         | Lista local de 100 tareas, tres relanzamientos por tamaño de lista; métrica JSON           |
+| `typecheck`, `lint`, `format:check`, `test`        | Gates estáticos y Jest                                                                     |
 
-`test:e2e:android` y `test:e2e:ios` inician Auth/Firestore Emulator y el Appium service del runner WDIO; requieren la app instalada con `EXPO_PUBLIC_USE_FIREBASE_EMULATORS=true` al compilar. JUnit y capturas se guardan bajo `e2e/artifacts/`. Nunca usar Firebase productivo en CI.
+`test:e2e:maestro:android` y `test:e2e:maestro:ios` ejecutan el piloto de login/vínculo contra Auth/Firestore Emulator. La suite WDIO/Appium permanece como referencia sin ejecución CI; no iniciar Appium durante esta evaluación. JUnit, capturas y logs van bajo `e2e/artifacts/maestro/`. Nunca usar Firebase productivo en CI.
 
 ## 6. SQLCipher y conservación de datos
 
@@ -229,8 +232,8 @@ AVD locales objetivo: `U3_API36_1_Pixel2` y `U3_API37_0_Pixel2`. El workflow usa
 Workflow: `.github/workflows/u3-mobile-ci.yml`, triggers push/PR a `main` y `workflow_dispatch`. Jobs previstos:
 
 - `quality` en Ubuntu: `npm ci`, Expo install check, typecheck, lint, format, Jest y Rules Emulator.
-- Android API 36.1 y 37.0: build Release, Appium UiAutomator2 y artefactos.
-- iOS Simulator en `macos-latest`: build Release, Appium XCUITest y artefactos.
+- Android API 36.1 y 37.0: build Release, piloto Maestro login/vínculo y artefactos.
+- iOS Simulator en `macos-latest`: build Release, piloto Maestro login/vínculo y artefactos.
 
 La acción Android queda fijada al SHA `a421e43855164a8197daf9d8d40fe71c6996bb0d`. Solo se considera cierre cuando todos los jobs del último commit publicado en `origin/main` están verdes y los artefactos son descargables. Si `origin/main` diverge, publicar la rama `u3-evaluacion`; nunca merge/rebase/force sin la condición autorizada por el plan.
 
@@ -276,7 +279,7 @@ Cada decisión incluye elección, necesidad U3, alternativa, motivo, costo/riesg
 - **Alternativa descartada:** vincular automáticamente por correo o borrar credenciales locales al iniciar sesión remoto.
 - **Motivo:** evita asociación accidental y conserva acceso local ante cualquier error.
 - **Costo/riesgo:** requiere una pantalla/acción adicional y manejo de dos modos de sesión.
-- **Evidencia/fuente:** tests de vínculo verificado/no verificado y clave local; Appium y emulador pendientes. `firebase/auth` expone persistencia React Native; la declaración local en `src/types/firebase-auth.d.ts` compensa que Firebase SDK 13.5.0 publique el helper solo en su entrada RN. [Auth API: reload, verificación y persistencia](https://firebase.google.com/docs/reference/js/auth).
+- **Evidencia/fuente:** tests de vínculo verificado/no verificado y clave local; Maestro UI y emulador pendientes. `firebase/auth` expone persistencia React Native; la declaración local en `src/types/firebase-auth.d.ts` compensa que Firebase SDK 13.5.0 publique el helper solo en su entrada RN. [Auth API: reload, verificación y persistencia](https://firebase.google.com/docs/reference/js/auth).
 
 ### U3-D-06 — SQLite local-first, outbox, snapshots y tombstones
 
@@ -292,7 +295,7 @@ Cada decisión incluye elección, necesidad U3, alternativa, motivo, costo/riesg
 - **Alternativa descartada:** API propia/privada con secretos, costo operativo y datos personales.
 - **Motivo:** endpoint público de solo lectura y respuesta determinista para smoke test.
 - **Costo/riesgo:** servicio de demostración sin SLA; timeout y errores no alteran SQLite.
-- **Evidencia/fuente:** 5 suites/27 pruebas focales PASS; smoke GET público HTTP 200 con 10 registros válidos; ver CHK-055. Interacción visual/Appium queda pendiente; [JSONPlaceholder `/todos`](https://jsonplaceholder.typicode.com/todos?_limit=10).
+- **Evidencia/fuente:** 5 suites/27 pruebas focales PASS; smoke GET público HTTP 200 con 10 registros válidos; ver CHK-055. Interacción visual Maestro queda pendiente; [JSONPlaceholder `/todos`](https://jsonplaceholder.typicode.com/todos?_limit=10).
 
 ### U3-D-08 — Fotos y GPS solo locales
 
@@ -302,7 +305,9 @@ Cada decisión incluye elección, necesidad U3, alternativa, motivo, costo/riesg
 - **Costo/riesgo:** fotos y coordenadas no aparecen en otros dispositivos; el usuario debe conservar el dispositivo original para esos adjuntos.
 - **Evidencia/fuente:** Jest verifica que el payload no contiene foto/GPS; Rules Emulator 7/7 PASS. Firestore remoto no se configuró; [Firebase Storage billing](https://firebase.google.com/docs/storage/faqs-storage-changes-announced-sept-2024).
 
-### U3-D-09 — GitHub Actions Android/iOS y Appium
+### U3-D-09 — GitHub Actions Android/iOS (plan Appium supersedido)
+
+- **Estado:** Appium/WDIO queda como antecedente; el piloto Maestro se evalúa en U3-D-12. No ejecutar Appium durante la evaluación.
 
 - **Elección/necesidad:** probar API 36.1/37.0 e iOS Simulator con automatización continua, runners separados y artefactos.
 - **Alternativa descartada:** verificación solo manual en Windows o una única versión Android.
@@ -312,7 +317,7 @@ Cada decisión incluye elección, necesidad U3, alternativa, motivo, costo/riesg
 
 ### U3-D-10 — Identificadores y permisos nativos estables
 
-- **Elección/necesidad:** ID `com.sebastianm69.eva2todo`, textos iOS de cámara/ubicación y `testID` predecibles para Appium.
+- **Elección/necesidad:** ID `com.sebastianm69.eva2todo`, textos iOS de cámara/ubicación y `testID`/labels estables para automatización UI.
 - **Alternativa descartada:** IDs anónimos por prebuild y selectores basados en coordenadas.
 - **Motivo:** identidad consistente entre Firebase, binarios Android/iOS y E2E; selectores accesibles y estables.
 - **Costo/riesgo:** cambiar el ID tras publicar requeriría una app nueva; textos de permisos deben describir el uso real.
@@ -320,11 +325,29 @@ Cada decisión incluye elección, necesidad U3, alternativa, motivo, costo/riesg
 
 ### U3-D-11 — Node y versiones de automatización fijadas
 
+- **Estado:** WDIO/Appium son dependencias heredadas y no se ejecutan mientras se evalúa Maestro 2.13.0; ver U3-D-12.
+
 - **Elección/necesidad:** Node `24.22.1`, WebdriverIO `10.2.0` (`@wdio/local-runner` incluido), Appium `4.1.0`, UiAutomator2 `10.8.5`, XCUITest `13.9.8` y acción Android fijada por SHA.
 - **Alternativa descartada:** usar versiones flotantes o la versión local inicial de Node `24.19.0`.
 - **Motivo:** reproducibilidad; `@wdio/* 10.2.0` declara engine Node `>=24.22.1 <25`; los drivers fijados declaran compatibilidad Appium 4.
 - **Costo/riesgo:** actualizar el Node local y mantener las versiones sincronizadas. La metadata verificada en npm confirma el requisito de engine; CI lo comprobará en ejecución.
 - **Evidencia/fuente:** `npm ci`, `npx wdio --version` (`10.2.0`), `npx appium --version` (`4.1.0`), `npm run typecheck` y `npm run lint` PASS. Node local 24.19.0 produce `EBADENGINE`; CI usa `.nvmrc` 24.22.1. `@wdio/local-runner@10.2.0` se añadió tras el error del run7; `npm ci` y resolución ESM PASS. Appium aún no completó la suite. [WDIO CLI 10.2.0](https://www.npmjs.com/package/@wdio/cli/v/10.2.0), [Appium 4.1.0](https://www.npmjs.com/package/appium/v/4.1.0), [UiAutomator2 10.8.5](https://www.npmjs.com/package/appium-uiautomator2-driver/v/10.8.5) y [XCUITest 13.9.8](https://www.npmjs.com/package/appium-xcuitest-driver/v/13.9.8).
+
+### U3-D-12 — Piloto de automatización Maestro
+
+- **Elección/necesidad:** probar Maestro CLI `2.13.0` en Android API 36.1/37.0 e iOS Simulator, sin más ejecuciones Appium.
+- **Alternativa descartada:** seguir invirtiendo en depurar la suite Appium después de varios runs móviles fallidos.
+- **Motivo:** evaluar un runner UI distinto con selectores accesibles y comandos multiplataforma, antes de decidir una migración total.
+- **Costo/riesgo:** el piloto solo cubre login/vínculo legacy; registro/verificación/reset, CRUD, filtros, importación, permisos, offline/sync y rendimiento aún no tienen paridad Maestro.
+- **Evidencia/fuente:** CLI local `2.13.0`, gates locales PASS y configuración CI preparada; el run Maestro todavía no se ejecutó, por lo que la sustitución completa y el workflow verde siguen pendientes. [Instalación oficial Maestro](https://docs.maestro.dev/maestro-cli/how-to-install-maestro-cli) y [comandos CLI](https://docs.maestro.dev/maestro-cli/maestro-cli-commands-and-options).
+
+### U3-D-13 — Tráfico HTTP solo en builds con Firebase Emulator
+
+- **Elección/necesidad:** `expo-build-properties` emite `android.usesCleartextTraffic=true` solo si `EXPO_PUBLIC_USE_FIREBASE_EMULATORS=true`; con `false`, el valor es `false`.
+- **Alternativa descartada:** permitir tráfico claro en todos los builds o editar el manifest nativo a mano.
+- **Motivo:** Firebase Auth Emulator usa HTTP y la dirección Android `10.0.2.2`; Android 9+ deniega HTTP por defecto. El flag limita la excepción al binario de prueba.
+- **Costo/riesgo:** los builds de pruebas aceptan HTTP para cualquier dominio; no desplegar un binario compilado con la bandera activa. El fallo original no queda confirmado hasta que el login Maestro pase en CI.
+- **Evidencia/fuente:** Expo config true/false, prebuild y tarea Gradle `:app:processReleaseMainManifest` PASS; el manifest combinado muestra `usesCleartextTraffic="true"` para el build de emulador. [Expo BuildProperties SDK 58](https://docs.expo.dev/versions/v58.0.0/sdk/build-properties/), [Android Network Security Configuration](https://developer.android.com/privacy-and-security/security-config) y [Firebase Auth Emulator](https://firebase.google.com/docs/emulator-suite/connect_auth).
 
 ## Verificación y evidencia
 
@@ -332,7 +355,7 @@ Cada decisión incluye elección, necesidad U3, alternativa, motivo, costo/riesg
 - Reproducción del defecto Expo Go/Metro: comparar con builds Release Android/iOS que incluyen el bundle; el resultado solo se afirma después de abrir la aplicación sin Metro.
 - Rendimiento: tres mediciones equivalentes con 100 tareas; registrar mediana, dispositivo, commit y perfil. Si p50 empeora más de 10 % o aparecen renders repetidos, perfilar, corregir causa raíz y repetir.
 - Seguridad: `npm audit`, revisión de reglas, logs y secretos al inicio, después del sync y antes de publicar. Pentest solo en emuladores locales.
-- Gates locales ya ejecutados: `npm ci`, Expo install check, typecheck, ESLint, Prettier, Jest `13` suites/`54`, Rules Emulator `7/7`, Android prebuild y `npm run audit:security` sin altas/críticas. Pendientes: WDIO/Appium, Android Release, iOS Simulator, permisos/offline visuales, baseline pre/post de rendimiento y CI/artifacts en `origin/main`.
+- Gates locales ya ejecutados: `npm ci`, Expo install check, typecheck, ESLint, Prettier, Jest `13` suites/`54`, Rules Emulator `7/7`, Android prebuild y `npm run audit:security` sin altas/críticas. Pendientes: CI del piloto Maestro, paridad E2E completa, Android Release APK, iOS Simulator, permisos/offline visuales, baseline pre/post de rendimiento y artifacts en `origin/main`.
 
 ## Fuentes oficiales
 
