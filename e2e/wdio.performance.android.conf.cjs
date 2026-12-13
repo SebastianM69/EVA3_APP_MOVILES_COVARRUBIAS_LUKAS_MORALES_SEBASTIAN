@@ -36,8 +36,9 @@ exports.config = {
         args: {
           address: '127.0.0.1',
           port: 4723,
-          logLevel: 'warn',
+          logLevel: 'info',
           logTimestamp: true,
+
           logNoColors: true,
         },
         logPath: './e2e/artifacts',

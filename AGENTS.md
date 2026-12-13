@@ -87,7 +87,15 @@ Cuando una tarea involucre una API, biblioteca, dependencia, configuración o pa
 5. Registrar: biblioteca/versión, asunto, fuente devuelta, fecha y conclusión.
 6. Aplicar cambios solo dentro de un alcance autorizado.
 
-Si Context7 no responde, no tiene la versión requerida o su respuesta es irrelevante o confusa: registrar `CONTEXT7_NO_DISPONIBLE` o `CONTEXT7_NO_VERIFICADO` y consultar en este orden: 1) documentación oficial de la biblioteca, en la versión del SDK del repositorio; 2) foros especializados (issues y discusiones oficiales, foros de Expo y React Native), contrastando con la documentación oficial. Registrar cada fuente usada y su nivel de verificación. No afirmar que se usó una herramienta que no está disponible. Bloquear solo la implementación dependiente que no quede verificada por ninguna fuente.
+Si Context7 no responde, no tiene la versión requerida o su respuesta es irrelevante/confusa, registrar `CONTEXT7_NO_DISPONIBLE` o `CONTEXT7_NO_VERIFICADO`; nunca afirmar que se consultó una herramienta que no estaba disponible.
+
+**Escalamiento obligatorio antes de prolongar el diagnóstico, repetir cambios/CI o cerrar conclusiones sin causa confirmada:**
+
+1. Consultar Context7 para la biblioteca, versión y error exactos.
+2. Si Context7 no resuelve el caso, consultar documentación y foros oficiales de las tecnologías/repositorios en uso (issues, discussions y foros del proyecto).
+3. Solo si lo anterior no resuelve el caso, consultar foros técnicos generales especializados. Tratar sus respuestas como hipótesis y contrastarlas con versiones, logs y fuentes primarias antes de cambiar código.
+
+Registrar URLs, versiones, error observado, resultado y nivel de certeza; separar hechos de hipótesis. Si las fuentes no bastan, detener reintentos y pedir el log/acceso que falta en vez de adivinar o mantener una sesión larga.
 
 ## 4. SOLID aplicado sin sobreingeniería
 
@@ -108,7 +116,7 @@ Si Context7 no responde, no tiene la versión requerida o su respuesta es irrele
 ## 6. Política Git
 
 1. Antes de modificar: comprobar rama, estado del árbol y cambios preexistentes.
-2. Rama de trabajo: `main` mientras no existan ramas de tarea. Remoto: `origin`; `push` solo con autorización expresa del equipo.
+2. Rama de trabajo: `main` mientras no existan ramas de tarea. En este checkout `origin` apunta al repositorio EVA3 y `eva2-base` es la fuente EVA2 con el `pushurl` deshabilitado. Nunca publicar cambios U3 en `eva2-base`; `push` solo a EVA3 y con autorización expresa del equipo.
 3. Versionar solo archivos de la tarea autorizada; inspeccionar `git diff --cached --stat` antes de cada commit.
 4. Commits con Conventional Commits en español: `docs:`, `feat:`, `test:`, `chore:`, `fix:`. Asunto descriptivo y cuerpo con requisito o propósito.
 5. **No hacer sin autorización:** `push`, `merge`, `rebase` de historial compartido, `push --force`, `reset --hard`, `clean` destructivo, borrado de ramas compartidas, sobrescritura de trabajo ajeno.
@@ -207,4 +215,6 @@ No reportar como creado, probado, publicado o aprobado nada que no se haya verif
 - RF-01 a RF-13, SQLite, autenticación local, CRUD, cámara y GPS pertenecen al baseline U2. La estructura inicial está en `src/app/`, `src/components/`, `src/db/`, `src/features/auth/`, `src/features/tasks/`, `src/features/camera/`, `src/features/location/` y `src/theme/`.
 - U3 está autorizado y en desarrollo; el estado vigente, scripts ejecutados y evidencias constan en `README.md` y en el nuevo checkpoint de `docs/04`. No afirmar build nativo, migración cifrada, Rules Emulator, Appium o CI hasta observar sus resultados.
 - Context7 MCP no estaba conectado en el preflight U3 (`o2ctl mcp list`: sin servidores); se consultó la documentación oficial conforme a la sección 3. No afirmar consulta Context7.
+- **Repositorios:** `origin` es EVA3 (`https://github.com/SebastianM69/EVA3_APP_MOVILES_COVARRUBIAS_LUKAS_MORALES_SEBASTIAN.git`); `eva2-base` es EVA2, solo fuente y sin URL de push. Registrar toda discrepancia o publicación histórica en `docs/04-BITACORA.md`.
+
 - CHK-050 es histórico, no bloquea la autorización U3. El plan aprobado delimita el alcance de esta etapa.

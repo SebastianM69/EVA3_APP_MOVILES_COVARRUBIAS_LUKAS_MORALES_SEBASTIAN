@@ -1260,3 +1260,25 @@ Autorización expresa del usuario para iniciar la etapa de implementación.
 - **Base publicada:** `4f1f252` en `main`; run `49106966150` terminó failure.
 - **Ajuste local de CI:** Android jobs en `ubuntu-22.04` por el workaround reportado en upstream #478; matriz API36.1/37.0. `@wdio/local-runner@10.2.0` añadido al lock/package; import ESM resuelve. Gates locales PASS; falta validar en CI.
 - **Siguiente paso:** publicar el fix de WDIO, el pin Ubuntu22 y la matriz actualizada; run8 debe verificar boot y Appium. Cerrar solo con quality, API36.1/37.0 e iOS verdes.
+
+## CHK-059 — Separación EVA3/EVA2 y causa del timeout Appium
+
+- **Fecha:** 2026-12-13.
+- **Objetivo:** trabajar EVA3 sobre el código U2 sin publicar nuevos cambios en el repositorio EVA2; diagnosticar run8.
+- **Estado:** `VALIDACIÓN PARCIAL`. Run `49112058073`, commit `2742ffd`: Quality PASS; Android API36.1 y 37.0 fallaron antes de ADB (`no devices/emulators found`, timeout de boot); iOS falló antes de ejecutar specs porque Appium no inició dentro del timeout.
+- **Repositorios:** el repositorio EVA3 público `EVA3_APP_MOVILES_COVARRUBIAS_LUKAS_MORALES_SEBASTIAN` existía vacío al consultarlo. El remoto local `origin` ahora apunta a EVA3; `eva2-base` conserva EVA2 como fuente y su URL de push está deshabilitada. Aún no se ha hecho push a EVA3. Antes de esta corrección se publicaron cambios de documentación/CI en `main` de EVA2 hasta `2742ffd`; no se revirtieron. No volver a publicar en EVA2. Se preservaron 18 modificaciones locales preexistentes.
+- **Causa Appium confirmada:** los tres configs WDIO pasaban `logLevel: 'warn'` al servidor. WDIO 10.2.0 espera en stdout `Appium REST http interface listener started`; Appium registra esa señal como INFO y `warn` la filtra. Los specs no llegaron a ejecutarse. Se cambió el nivel del servidor a `info` en Android, iOS y performance.
+- **Android sin causa raíz confirmada:** `ubuntu-22.04` y el SDK de herramientas corregido no evitaron el timeout. Los artefactos de GitHub no se pudieron descargar sin autenticación (HTTP 401); faltan los logs de inicio del proceso emulator. No aplicar otro cambio de runner/AVD sin esa evidencia.
+- **Fuentes consultadas:** Context7 no disponible (`o2ctl mcp list`: sin servidores). WDIO 10.2.0 [launcher](https://github.com/webdriverio/webdriverio/blob/v10.2.0/packages/wdio-appium-service/src/launcher.ts) y [Appium Service](https://webdriver.io/docs/appium-service); [opciones oficiales Appium](https://appium.io/docs/en/latest/reference/cli/server/) y [registro del listener](https://github.com/appium/appium/commit/35e0012d8ac0194df20c7d769f8f7058b8a9d143); issue oficial del runner [#478](https://github.com/ReactiveCircus/android-emulator-runner/issues/478). Búsqueda en Stack Overflow no encontró un caso actual directamente coincidente; no se aplicaron soluciones genéricas.
+- **Archivos cambiados:** `AGENTS.md`, `README.md`, `docs/02-DECISIONES-ARQUITECTURA.md`, `docs/04-BITACORA.md`, `e2e/wdio.android.conf.cjs`, `e2e/wdio.ios.conf.cjs`, `e2e/wdio.performance.android.conf.cjs`; configuración Git local de remotos.
+- **Verificaciones PASS:** Appium 4.1.0 local: con nivel `warn` el listener no apareció en stdout; con `info` sí. `npm run format:check` pasó tras normalizar `AGENTS.md` y `docs/02`. WDIO E2E no se ejecutó; Android boot sigue bloqueado.
+- **Siguiente paso:** obtener logs reales del inicio Android (el artifact de run8 requiere autenticación) o añadir captura resumida en CI; luego ejecutar una única validación en el remoto EVA3. No cambiar runner/AVD sin diagnóstico.
+
+## CHK-060 — Instrumentación de arranque Android
+
+- **Fecha:** 2026-12-13.
+- **Estado:** `VALIDACIÓN PARCIAL`. Se añadió captura del log del proceso emulator antes del próximo CI; run8 no se repitió.
+- **Cambios:** `scripts/capture-android-emulator.sh` envuelve el binario solo dentro del runner efímero; el job Android usa `pre-emulator-launch-script`, adjunta las últimas 100 líneas a `GITHUB_STEP_SUMMARY` y conserva el resumen como artifact. El error relevante queda en una annotation accesible sin descargar artifacts. No se modificó el AVD, los flags gráficos ni la imagen Ubuntu.
+- **Verificaciones PASS:** `npm run format:check`; `bash -n scripts/capture-android-emulator.sh`; smoke con un emulador falso verificó que el wrapper conserva argumentos y escribe stdout/stderr al log. Appium 4.1.0: probe local confirmó que `warn` oculta el marcador y `info` lo emite; configs WDIO ya usan `info`.
+- **Bloqueo:** el workflow aún no ha corrido desde estos cambios; la causa Android sigue no confirmada hasta capturar el log real. Run8 artifacts responden HTTP 401 y la API de logs HTTP 403 sin autenticación.
+- **Siguiente paso:** incluir estos cambios y el trabajo U3 preservado en un commit selectivo dirigido únicamente a `origin` (EVA3); ejecutar una validación CI y diagnosticar Android desde su resumen. No publicar en `eva2-base`.

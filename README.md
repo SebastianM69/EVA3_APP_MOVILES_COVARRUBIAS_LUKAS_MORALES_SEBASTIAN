@@ -2,7 +2,8 @@
 
 **Asignatura:** Desarrollo de Aplicaciones Móviles  
 **Integrantes:** Lukas Covarrubias y Sebastian Morales  
-**Repositorio:** [EVA2_APLICACIONES_MOVILES_LUKAS_COVARRUBIAS_SEBASTIAN_MORALES](https://github.com/SebastianM69/EVA2_APLICACIONES_MOVILES_LUKAS_COVARRUBIAS_SEBASTIAN_MORALES)  
+**Repositorio EVA3:** [EVA3_APP_MOVILES_COVARRUBIAS_LUKAS_MORALES_SEBASTIAN](https://github.com/SebastianM69/EVA3_APP_MOVILES_COVARRUBIAS_LUKAS_MORALES_SEBASTIAN)  
+**Base U2, solo referencia:** [EVA2_APLICACIONES_MOVILES_LUKAS_COVARRUBIAS_SEBASTIAN_MORALES](https://github.com/SebastianM69/EVA2_APLICACIONES_MOVILES_LUKAS_COVARRUBIAS_SEBASTIAN_MORALES)  
 **Rama:** `main`  
 **Estado:** plan U3 aprobado; implementación y evidencia en curso. No se afirma todavía una nota ni CI verde.
 
@@ -88,7 +89,7 @@ PowerShell, desde el Escritorio:
 
 ```powershell
 Set-Location "$HOME\Desktop"
-git clone https://github.com/SebastianM69/EVA2_APLICACIONES_MOVILES_LUKAS_COVARRUBIAS_SEBASTIAN_MORALES.git EVA3_APP_MOVILES_COVARRUBIAS_MORALES
+git clone https://github.com/SebastianM69/EVA3_APP_MOVILES_COVARRUBIAS_LUKAS_MORALES_SEBASTIAN.git EVA3_APP_MOVILES_COVARRUBIAS_MORALES
 Set-Location .\EVA3_APP_MOVILES_COVARRUBIAS_MORALES
 nvm install 24.22.1
 nvm use 24.22.1
@@ -100,8 +101,9 @@ Git Bash:
 
 ```bash
 cd ~/Desktop
-git clone https://github.com/SebastianM69/EVA2_APLICACIONES_MOVILES_LUKAS_COVARRUBIAS_SEBASTIAN_MORALES.git EVA3_APP_MOVILES_COVARRUBIAS_MORALES
+git clone https://github.com/SebastianM69/EVA3_APP_MOVILES_COVARRUBIAS_LUKAS_MORALES_SEBASTIAN.git EVA3_APP_MOVILES_COVARRUBIAS_MORALES
 cd EVA3_APP_MOVILES_COVARRUBIAS_MORALES
+
 nvm install 24.22.1
 nvm use 24.22.1
 npm ci
