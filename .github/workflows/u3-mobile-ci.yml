@@ -174,8 +174,16 @@ jobs:
           mkdir -p artifacts
           adb devices -l > artifacts/adb-devices.txt 2>&1 || true
           DEVICES="$(adb devices -l 2>&1 || true)"
-          BOOT_COMPLETED="$(timeout 10s adb shell getprop sys.boot_completed 2>&1 || true)"
-          SURFACEFLINGER="$(timeout 10s adb shell pidof surfaceflinger 2>&1 || true)"
+          RUNTIME_DIAGNOSTICS="$RUNNER_TEMP/android-emulator-runtime.txt"
+          if [ -f "$RUNTIME_DIAGNOSTICS" ]; then
+            BOOT_COMPLETED="$(sed -n 's/^boot_completed=//p' "$RUNTIME_DIAGNOSTICS" | sed -n '1p')"
+            SURFACEFLINGER="$(sed -n 's/^surfaceflinger=//p' "$RUNTIME_DIAGNOSTICS" | sed -n '1p')"
+            BOOT_STATE_SOURCE='captured before emulator-runner teardown'
+          else
+            BOOT_COMPLETED='not captured; test script was not invoked'
+            SURFACEFLINGER='not captured; test script was not invoked'
+            BOOT_STATE_SOURCE='unavailable before emulator-runner teardown'
+          fi
           if [ -f "$RUNNER_TEMP/android-sdkmanager.log" ]; then
             tail -n 1000 "$RUNNER_TEMP/android-sdkmanager.log" > artifacts/android-sdkmanager-tail.log
           fi
@@ -193,8 +201,8 @@ jobs:
               cat artifacts/android-emulator-startup-tail.log
               echo '```'
             } >> "$GITHUB_STEP_SUMMARY"
-            if [ "$BOOT_COMPLETED" != '1' ]; then
-              ERROR_DETAIL="$(grep -Ei 'PANIC|FATAL|error|failed|not found|unsupported|cannot' "$RUNNER_TEMP/android-emulator-startup.log" | tail -n 6 | paste -sd ' | ' - | cut -c1-700 || true)"
+            if [ -f "$RUNTIME_DIAGNOSTICS" ] && [ "$BOOT_COMPLETED" != '1' ]; then
+              ERROR_DETAIL="$(grep -Ei 'PANIC|FATAL|emulator: ERROR|failed to launch|not found|unsupported|cannot|permission denied' "$RUNNER_TEMP/android-emulator-startup.log" | tail -n 6 | paste -sd ' | ' - | cut -c1-700 || true)"
               ERROR_DETAIL="${ERROR_DETAIL//'%'/'%25'}"
               ERROR_DETAIL="${ERROR_DETAIL//$'\r'/'%0D'}"
               ERROR_DETAIL="${ERROR_DETAIL//$'\n'/'%0A'}"
@@ -205,16 +213,18 @@ jobs:
           else
             echo 'Android emulator startup log missing; prelaunch wrapper did not run.' >> "$GITHUB_STEP_SUMMARY"
           fi
-          timeout 30s adb logcat -d -v threadtime > artifacts/android-logcat.txt 2>&1 || true
-          CRASH_SIGNATURE="$(grep -E 'hasReadColorBufferDma|mapper\.ranchu|RegionSampling|SIGABRT' artifacts/android-logcat.txt | tail -n 5 | tr '\r\n' ' ' | cut -c1-300 || true)"
+          if [ ! -f artifacts/android-logcat.txt ]; then
+            timeout 30s adb logcat -d -v threadtime > artifacts/android-logcat.txt 2>&1 || true
+          fi
+          CRASH_SIGNATURE="$(grep -E 'hasReadColorBufferDma|mapper\\.ranchu|RegionSampling|SIGABRT' artifacts/android-logcat.txt | tail -n 5 | tr '\r\n' ' ' | cut -c1-300 || true)"
           {
             echo '### Android emulator boot diagnostic'
-            echo "Devices: $DEVICES"
-            echo "sys.boot_completed: $BOOT_COMPLETED"
-            echo "surfaceflinger PID: $SURFACEFLINGER"
+            echo "ADB devices after emulator-runner step: $DEVICES"
+            echo "sys.boot_completed ($BOOT_STATE_SOURCE): $BOOT_COMPLETED"
+            echo "surfaceflinger PID ($BOOT_STATE_SOURCE): $SURFACEFLINGER"
             echo "Graphics crash signature: ${CRASH_SIGNATURE:-none}"
           } >> "$GITHUB_STEP_SUMMARY"
-          if [ "$BOOT_COMPLETED" != '1' ] || [ -z "$SURFACEFLINGER" ] || [ -n "$CRASH_SIGNATURE" ]; then
+          if [ -f "$RUNTIME_DIAGNOSTICS" ] && { [ "$BOOT_COMPLETED" != '1' ] || [ -z "$SURFACEFLINGER" ] || [ -n "$CRASH_SIGNATURE" ]; }; then
             BOOT_DETAIL="$(printf '%s' "$BOOT_COMPLETED" | tr -cd '[:alnum:] ._:/=-' | cut -c1-120)"
             SURFACEFLINGER_DETAIL="$(printf '%s' "$SURFACEFLINGER" | tr -cd '[:alnum:] ._:/=-' | cut -c1-120)"
             CRASH_DETAIL="$(printf '%s' "$CRASH_SIGNATURE" | tr -cd '[:alnum:] ._:/=-' | cut -c1-160)"
@@ -250,7 +260,10 @@ jobs:
       - run: npm ci
       - run: npx expo install --check
       - name: Generate native iOS project
-        run: npx expo prebuild --platform ios
+        run: npx expo prebuild --platform ios --no-install
+      - name: Install iOS CocoaPods dependencies
+        working-directory: ios
+        run: pod install
       - name: Boot iOS Simulator
         id: simulator
         shell: bash
@@ -264,11 +277,20 @@ jobs:
         shell: bash
         run: |
           mkdir -p artifacts
-          WORKSPACE="$(find ios -maxdepth 1 -name '*.xcworkspace' -print -quit)"
+          if [ ! -d ios ]; then
+            echo "::error title=iOS native project::Expo prebuild did not create ios/."
+            exit 1
+          fi
+          WORKSPACE="$(find ios -maxdepth 1 -name '*.xcworkspace' -print -quit || true)"
+          if [ -z "$WORKSPACE" ] || [ ! -d "$WORKSPACE" ]; then
+            echo 'Generated iOS project files:'
+            find ios -maxdepth 2 -print | sort | head -n 80
+            echo "::error title=iOS workspace::CocoaPods did not create an Xcode workspace."
+            exit 1
+          fi
           SCHEME="$(basename "$WORKSPACE" .xcworkspace)"
           DERIVED_DATA="$RUNNER_TEMP/DerivedData"
           BUILD_LOG="$RUNNER_TEMP/ios-xcodebuild.log"
-          test -d "$WORKSPACE"
           set +e
           xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release -sdk iphonesimulator -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}" -derivedDataPath "$DERIVED_DATA" CODE_SIGNING_ALLOWED=NO 2>&1 | tee "$BUILD_LOG"
           BUILD_STATUS=${PIPESTATUS[0]}

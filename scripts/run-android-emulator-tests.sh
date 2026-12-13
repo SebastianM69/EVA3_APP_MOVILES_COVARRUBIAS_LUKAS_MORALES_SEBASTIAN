@@ -18,10 +18,38 @@ redact_auth_log() {
 }
 
 capture_android_js_logcat() {
+  local script_status=$?
   mkdir -p artifacts
+  local boot_completed surfaceflinger
+  boot_completed="$(timeout 10s adb shell getprop sys.boot_completed 2>&1 || true)"
+  surfaceflinger="$(timeout 10s adb shell pidof surfaceflinger 2>&1 || true)"
+  printf 'boot_completed=%s\nsurfaceflinger=%s\n' "$boot_completed" "$surfaceflinger" \
+    > "$runner_temp/android-emulator-runtime.txt"
+  timeout 30s adb logcat -d -v threadtime 2>&1 |
+    redact_auth_log /dev/stdin |
+    tail -n 1000 > artifacts/android-logcat.txt || true
   timeout 20s adb logcat -d -v threadtime ReactNativeJS:E '*:S' 2>&1 |
     redact_auth_log /dev/stdin |
     tail -n 500 > artifacts/android-js-logcat.txt || true
+
+  if [ "$script_status" -ne 0 ]; then
+    local startup_detail
+    startup_detail="$(grep -F '[database-init]' artifacts/android-js-logcat.txt | tail -n 1 | cut -c1-400 || true)"
+    if [ -n "$startup_detail" ]; then
+      startup_detail="${startup_detail//'%'/'%25'}"
+      startup_detail="${startup_detail//$'\r'/'%0D'}"
+      startup_detail="${startup_detail//$'\n'/'%0A'}"
+      startup_detail="${startup_detail//'::'/'%3A%3A'}"
+      {
+        echo '### Android database initialization failure'
+        echo 'Sanitized React Native log:'
+        echo '```text'
+        echo "$startup_detail"
+        echo '```'
+      } >> "$step_summary"
+      echo "::error title=Android database initialization::$startup_detail"
+    fi
+  fi
 }
 trap capture_android_js_logcat EXIT
 

@@ -85,7 +85,7 @@ export default function RootLayout() {
 
 function LoadingScreen() {
   return (
-    <View style={styles.loading}>
+    <View testID="database-init-loading" style={styles.loading}>
       <ActivityIndicator color={colors.primary} />
     </View>
   );
@@ -94,7 +94,9 @@ function LoadingScreen() {
 function DatabaseErrorScreen({ onRetry }: { onRetry?: () => void }) {
   return (
     <View style={styles.error}>
-      <Text style={styles.errorTitle}>No se pudo abrir la base cifrada</Text>
+      <Text testID="database-init-error" style={styles.errorTitle}>
+        No se pudo abrir la base cifrada
+      </Text>
       <Text style={styles.errorMessage}>
         La aplicación no usará una base vacía ni borrará datos para continuar.
         Corrige el problema y vuelve a intentar.

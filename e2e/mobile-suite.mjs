@@ -111,18 +111,41 @@ async function waitForTestIdText(testId, platform, expected, timeout) {
 }
 
 async function ensureLoginScreen(platform) {
-  await browser.waitUntil(
-    async () =>
-      (await findExisting(selectorsForTestId(AUTH_LOGOUT_ID, platform))) !==
-        null ||
-      (await findExisting(selectorsForTestId(AUTH_EMAIL_ID, platform))) !==
-        null,
-    {
-      timeout: 45_000,
-      interval: 250,
-      timeoutMsg: 'La app no llegó a una pantalla de sesión reconocible.',
-    },
-  );
+  try {
+    await browser.waitUntil(
+      async () =>
+        (await findExisting(selectorsForTestId(AUTH_LOGOUT_ID, platform))) !==
+          null ||
+        (await findExisting(selectorsForTestId(AUTH_EMAIL_ID, platform))) !==
+          null,
+      {
+        timeout: 45_000,
+        interval: 250,
+        timeoutMsg: 'La app no llegó a una pantalla de sesión reconocible.',
+      },
+    );
+  } catch (error) {
+    const databaseError = await findExisting(
+      selectorsForTestId('database-init-error', platform),
+    ).catch(() => null);
+    if (databaseError) {
+      throw new Error(
+        'La app muestra el error de inicialización de la base cifrada.',
+        { cause: error },
+      );
+    }
+
+    const loading = await findExisting(
+      selectorsForTestId('database-init-loading', platform),
+    ).catch(() => null);
+    if (loading) {
+      throw new Error(
+        'La app sigue en la pantalla de inicialización después de 45 segundos.',
+        { cause: error },
+      );
+    }
+    throw error;
+  }
 
   const logout = await findExisting(
     selectorsForTestId(AUTH_LOGOUT_ID, platform),
