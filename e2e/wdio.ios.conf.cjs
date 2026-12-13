@@ -17,6 +17,8 @@ const iosCapabilities = {
   'appium:noReset': true,
   'appium:fullReset': false,
   'appium:newCommandTimeout': 180,
+  'appium:wdaLaunchTimeout': 300_000,
+  'appium:wdaStartupRetries': 1,
 };
 
 if (process.env.IOS_SIMULATOR_UDID) {
@@ -33,7 +35,7 @@ exports.config = {
   bail: 0,
   baseUrl: 'http://127.0.0.1',
   waitforTimeout: 30_000,
-  connectionRetryTimeout: 300_000,
+  connectionRetryTimeout: 480_000,
   connectionRetryCount: 0,
   services: [
     [
