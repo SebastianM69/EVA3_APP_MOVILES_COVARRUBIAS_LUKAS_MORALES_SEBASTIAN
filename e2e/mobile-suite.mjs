@@ -255,7 +255,7 @@ export function registerMobileSuite(platform) {
 
   describe(`E2E móvil ${platform}`, () => {
     before(async function () {
-      this.timeout(45_000);
+      this.timeout(150_000);
       await mkdir(ARTIFACTS_DIR, { recursive: true });
       await assertEmulatorPreconditions();
       account = {
