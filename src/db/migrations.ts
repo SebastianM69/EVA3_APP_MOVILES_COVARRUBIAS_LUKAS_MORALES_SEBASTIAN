@@ -58,10 +58,12 @@ type OutboxRow = {
 };
 
 function archivoBase(nombre: string): File {
-  if (typeof SQLite.defaultDatabaseDirectory !== 'string') {
+  const directorio = SQLite.defaultDatabaseDirectory;
+  if (typeof directorio !== 'string') {
     throw new Error('El directorio local de SQLite no está disponible.');
   }
-  return new File(SQLite.defaultDatabaseDirectory, nombre);
+  const directorioAbsoluto = directorio.replace(/\/+$/, '');
+  return new File(`file://${directorioAbsoluto}/${nombre}`);
 }
 
 function convertirAHexadecimal(bytes: Uint8Array): string {

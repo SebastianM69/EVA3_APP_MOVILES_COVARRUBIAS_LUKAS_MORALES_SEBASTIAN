@@ -38,7 +38,10 @@ jest.mock('expo-file-system', () => {
     readonly uri: string;
 
     constructor(...parts: string[]) {
-      this.uri = parts.join('/').replace(/\/+/g, '/');
+      this.uri =
+        parts.length === 1
+          ? parts[0]
+          : `${parts[0].replace(/\/+$/, '')}/${parts.slice(1).join('/')}`;
     }
 
     get exists(): boolean {
@@ -136,8 +139,8 @@ const secureStore = jest.mocked(SecureStore);
 const sqlite = jest.mocked(SQLite);
 const crypto = jest.mocked(getRandomBytesAsync);
 const mockFile = File as unknown as typeof File & { paths: Set<string> };
-const rutaLegacy = new File('/mock-db', LEGACY_DATABASE_NAME).uri;
-const rutaCifrada = new File('/mock-db', DATABASE_NAME).uri;
+const rutaLegacy = new File('file:///mock-db', LEGACY_DATABASE_NAME).uri;
+const rutaCifrada = new File('file:///mock-db', DATABASE_NAME).uri;
 
 let baseCifrada: TestDatabase;
 let baseLegacy: TestDatabase;
