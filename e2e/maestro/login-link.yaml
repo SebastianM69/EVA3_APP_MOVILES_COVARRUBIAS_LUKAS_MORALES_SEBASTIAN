@@ -48,10 +48,14 @@ name: Login, link legacy profile, and logout
     visible:
       id: auth-logout
     timeout: 30000
-- extendedWaitUntil:
-    visible: Cambiar Legacy E2E task a completada
-    timeout: 30000
+- assertVisible: Cambiar Legacy E2E second a pendiente
+- scrollUntilVisible:
+    element:
+      text: Cambiar Legacy E2E task a completada
+    direction: DOWN
 - assertVisible: Cambiar Legacy E2E task a completada
+- tapOn:
+    id: sync-now
 - extendedWaitUntil:
     visible: Sincronizado
     timeout: 60000
