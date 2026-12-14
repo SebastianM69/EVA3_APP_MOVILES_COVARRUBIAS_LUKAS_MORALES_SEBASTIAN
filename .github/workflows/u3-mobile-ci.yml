@@ -318,7 +318,16 @@ jobs:
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           mkdir -p artifacts
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --install 'cmdline-tools;latest' >/tmp/sdkmanager.log 2>&1 || { tail -n 80 /tmp/sdkmanager.log; exit 1; }
+          set +o pipefail
+          if yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --install 'cmdline-tools;latest' >/tmp/sdkmanager.log 2>&1; then
+            :
+          else
+            STATUS=$?
+            set -o pipefail
+            tail -n 80 /tmp/sdkmanager.log
+            exit "$STATUS"
+          fi
+          set -o pipefail
           NEW_TOOLS="$(find "$SDK/cmdline-tools" -mindepth 1 -maxdepth 1 -type d -name 'latest-*' | sort -V | tail -n 1)"
           test -n "$NEW_TOOLS" && rm -rf "$SDK/cmdline-tools/latest" && mv "$NEW_TOOLS" "$SDK/cmdline-tools/latest"
       - uses: actions/cache@v5
