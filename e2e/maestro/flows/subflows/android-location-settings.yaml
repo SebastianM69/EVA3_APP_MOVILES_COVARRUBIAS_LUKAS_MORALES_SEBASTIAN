@@ -18,6 +18,22 @@ name: Ensure Android location settings for GPS scenario
       - tapOn:
           text: Use location
           checked: false
+- runFlow:
+    when:
+      visible:
+        id: 'com.google.android.gms:id/alertTitle'
+        text: No location access
+    commands:
+      - assertVisible:
+          id: 'android:id/message'
+          text: 'Device location for all apps is turned off, and you may not be able to locate your device if it’s lost.'
+      - assertVisible:
+          id: 'android:id/button1'
+          text: Turn on location
+      - takeScreenshot: location/device-location-confirmation
+      - tapOn:
+          id: 'android:id/button1'
+          text: Turn on location
 - assertVisible:
     text: Use location
     checked: true
