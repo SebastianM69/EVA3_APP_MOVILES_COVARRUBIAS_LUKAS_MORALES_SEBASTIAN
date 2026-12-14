@@ -1437,3 +1437,25 @@ Autorización expresa del usuario para iniciar la etapa de implementación.
 - **Causa Android37:** no confirmada más allá de resolución Maven; API36.1 del mismo commit sí resolvió el build. No bajar versiones ni atribuirlo a la API del emulador sin más evidencia.
 - **Decisión aprobada:** gate acotado: desactivar AutoFill solo en el iOS Simulator CI con una preferencia verificada; cachear dependencias Gradle; no subir el log iOS bruto; mantener intacto el comportamiento de la app. La migración completa queda condicionada al gate verde.
 - **Fuentes:** [Apple Password AutoFill](https://developer.apple.com/documentation/security/password-autofill), [Maestro #3277](https://github.com/mobile-dev-inc/Maestro/issues/3277), [Meta idb](https://github.com/meta/idb/blob/main/FBSimulatorServices/Configuration/SimulatorSetting.swift), [Gradle dependency cache](https://docs.gradle.org/current/userguide/dependency_caching.html).
+
+## CHK-074 — AutoFill resuelto; fallo iOS al ocultar teclado
+
+- **Fecha:** 2026-12-14.
+- **Run:** `49274104219`, commit `708a5287a9`.
+- **Resultado:** Quality PASS; Android API36.1/37.0 builds y Maestro 1/1 PASS; iOS Release build PASS y Maestro falla en `hideKeyboard`.
+- **AutoFill:** el paso IDB verificó `AutoFillPasswords=false`. Screenshot muestra «Vincular cuenta local» sin modal; `legacy-password` y `inputText` completaron. El fallo ocurre después del input, no al autenticar ni al encontrar el campo.
+- **Causa del fallo iOS:** la captura al fallar muestra teclado ya oculto y botón `auth-link-submit` visible; `hideKeyboard` falla porque el Simulator ya no expone una acción estándar para ocultarlo. Se conservará `hideKeyboard` solo para Android y se omitirá en iOS.
+- **Gradle:** ambos builds Android fueron exitosos. La salida contiene deprecations Kotlin en Reanimated/Gesture Handler y `MainActivity.kt`; el resumen Gradle 10 no trae atribución individual porque el modo era `summary`. Próximo gate usa `--warning-mode=all`; no se cambian versiones por este aviso.
+- **Migración:** gate aún parcial; la suite Appium completa no se portará ni borrará hasta que el piloto Maestro iOS pase y la paridad sea completada. No se ejecutó Appium.
+- **Fuentes:** [Maestro hideKeyboard](https://docs.maestro.dev/reference/commands-available/hidekeyboard), [Gradle warning modes](https://docs.gradle.org/9.4.1/userguide/command_line_interface.html#sec:command_line_warnings) y [Maestro #3277](https://github.com/mobile-dev-inc/Maestro/issues/3277).
+
+## CHK-075 — hideKeyboard limitado a Android y deprecations Gradle
+
+- **Fecha:** 2026-12-14.
+- **Run base:** `49274104219`, commit `708a5287a9`.
+- **Evidencia:** Maestro iOS completó login, mostró `legacy-password` e inyectó la clave local después de que AutoFill del Simulator quedara desactivado; falla el comando `hideKeyboard`. Captura/jerarquía muestran el teclado oculto y `auth-link-submit` visible.
+- **Corrección local:** envolver `hideKeyboard` en `runFlow` con `platform: Android`; iOS no lo ejecuta porque ya está oculto. No se toca código de la app.
+- **Gradle:** API36/37 builds PASS. Kotlin warnings aparecen en Reanimated, Gesture Handler y el `MainActivity` generado; el resumen Gradle 10 no identifica los scripts. Se añade `--warning-mode=all` al próximo build.
+- **Estado:** cambios locales, gate pendiente; no se ejecutó Appium ni se declara migración completa.
+- **Siguiente paso:** checks estáticos, commit/push selectivo y un gate Maestro; si iOS pasa, continuar el port de cobertura funcional y benchmark.
+- **Fuentes:** [Gradle warning modes](https://docs.gradle.org/9.4.1/userguide/command_line_interface.html#sec:command_line_warnings), [Maestro hideKeyboard](https://docs.maestro.dev/reference/commands-available/hidekeyboard).

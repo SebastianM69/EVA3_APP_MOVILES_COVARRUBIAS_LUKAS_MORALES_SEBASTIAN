@@ -173,7 +173,7 @@ jobs:
         run: |
           BUILD_LOG="$RUNNER_TEMP/android-gradle-build.log"
           set +e
-          ./gradlew --no-daemon assembleRelease 2>&1 | tee "$BUILD_LOG"
+          ./gradlew --no-daemon --warning-mode=all assembleRelease 2>&1 | tee "$BUILD_LOG"
           BUILD_STATUS=${PIPESTATUS[0]}
           set -e
           exit "$BUILD_STATUS"
@@ -224,7 +224,7 @@ jobs:
               -e 's#Inputting text:.*#Inputting text: [REDACTED]#g' \
               -e 's#[[:alnum:]._%+-]+@example\.test#[TEST_EMAIL]#g' \
               "$RUNNER_TEMP/android-gradle-build.log" | tail -n 1000 > artifacts/android-gradle-build-tail.log
-            GRADLE_DETAIL="$(grep -Ei 'Could not find|Could not resolve|Could not parse POM|BUILD FAILED|FAILURE: Build failed' artifacts/android-gradle-build-tail.log | tail -n 12 || true)"
+            GRADLE_DETAIL="$(grep -Ei 'Could not find|Could not resolve|Could not parse POM|BUILD FAILED|FAILURE: Build failed|deprecated|deprecation' artifacts/android-gradle-build-tail.log | tail -n 30 | cut -c1-500 || true)"
             if [ -n "$GRADLE_DETAIL" ]; then
               {
                 echo '### Android Gradle build excerpt'

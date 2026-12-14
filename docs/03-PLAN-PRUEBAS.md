@@ -74,6 +74,10 @@ Cierre de entrega: todos los casos en `APROBADO` o en `NO EJECUTADO`/`BLOQUEADO`
 
 **Resultado del run Maestro #15 (`49195933147`, commit `189f91073d`):** Quality PASS. Android API36.1: Release build y piloto login/vínculo/logout PASS (JUnit 1/1). Android API37: falló `assembleRelease` por resolución de dependencias antes de iniciar el emulador; causa HTTP exacta no confirmada. iOS: Release build PASS; el diálogo nativo `Save Password?` bloqueó Maestro y falló la aserción `legacy-password`. Ningún resultado acredita la suite completa. Gate de viabilidad: desactivar AutoFill solo en el Simulator CI, cachear Gradle y conservar diagnósticos acotados; luego decidir el port total con evidencia.
 
+**Resultado del run Maestro #16 (`49274104219`, commit `708a5287a9`):** Quality PASS; Android API36.1/37.0 Release build y piloto login/vínculo/logout PASS (JUnit 1/1 en cada API). iOS Release build PASS; AutoFill Simulator pasó readback y login/vínculo avanzó hasta `hideKeyboard`, que falló con el teclado ya ausente. Corrección local: `hideKeyboard` se ejecuta solo en Android; gate iOS corregido pendiente. Gradle build pasó; el siguiente build usa `--warning-mode=all`. Appium no se ejecutó.
+
+**Gradle:** Release builds PASS; el resumen de Gradle 10 no es fallo. Las deprecations Kotlin señaladas vienen de Reanimated/Gesture Handler y del `MainActivity` generado; el próximo build habilita `--warning-mode=all` para aislar las deprecations de Gradle.
+
 ## 5. Evidencias
 
 - Ruta: `./docs/evidencias/capturas/` desde la raíz (`./evidencias/capturas/` desde `docs/`).
