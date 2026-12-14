@@ -1402,4 +1402,15 @@ Autorización expresa del usuario para iniciar la etapa de implementación.
 - **Verificaciones locales:** `npm run typecheck`, `npm run lint`, `npm run format:check`, `npx expo install --check`, `node --check scripts/run-maestro-pilot.mjs` y `bash -n scripts/run-android-emulator-tests.sh` PASS.
 - **Límites:** no hay AVD local; no se ejecutó Maestro UI fuera de CI. No se ejecutó Appium.
 - **Fuentes:** [Maestro parameters/constants](https://docs.maestro.dev/maestro-flows/flow-control-and-logic/parameters-and-constants), [Maestro evalScript](https://docs.maestro.dev/reference/commands-available/evalscript), [Firebase Auth Emulator Android host](https://firebase.google.com/docs/emulator-suite/connect_auth).
-- **Siguiente paso:** push selectivo del flow, diagnósticos y runtime Node 24; ejecutar un CI Maestro y confirmar el estado de vínculo con los nuevos logs. No ejecutar Appium.
+- **Siguiente paso:** push selectivo de los fixes Maestro/Auth y validar el siguiente CI. No ejecutar Appium.
+
+## CHK-071 — Run 13 confirmado; fallos localizados de flujo y logout
+
+- **Fecha:** 2026-12-14.
+- **Run verificado:** GitHub Actions run `49183046594`, #13, commit `78f87b7`, `main`; terminó `failure`. Los JUnit `ios` (00:46:14Z), Android API37 (00:33:39Z) y API36.1 (00:33:30Z) coinciden con la ventana de los jobs de este run. ZIPs del usuario son los artifacts del run #13.
+- **Resultado:** Quality y builds Android/iOS PASS. iOS: comandos Maestro confirman `auth-email`, `legacy-password`, `auth-link-submit` y tap `auth-logout` completados; solo falla la aserción final `auth-email`. La captura muestra tareas legacy y la sesión `Legacy E2E`. El source de `cerrarSesion()` firma Firebase, elimina sesión local y despacha `anonymous`; el observer `onAuthStateChanged(null)` puede cargar una sesión local atrasada. Riesgo de carrera confirmado por el comportamiento observado y cubierto por regresión unitaria; el run siguiente debe validar el fix.
+- **Android:** ambas capturas muestran la pantalla de vínculo con teclado abierto; Maestro no encuentra `auth-link-submit`, aunque ese `testID` sí existe en `link-legacy.tsx`. Causa visual localizada: botón bajo el teclado. Se añade `hideKeyboard` antes del tap.
+- **Decisión:** continuar con piloto Maestro; el flujo iOS ya ejecuta login/vínculo y Appium no se vuelve a ejecutar. Appium/WDIO permanece sin borrar como fallback documentado.
+- **Verificación local:** `auth-context.test.tsx` 5/5; `npm run typecheck`, `npm run lint`, `npm run format:check`, `npx expo install --check`, `node --check scripts/run-maestro-pilot.mjs` y `bash -n scripts/run-android-emulator-tests.sh` PASS.
+- **Pendiente:** push selectivo de los fixes y un CI Maestro; el run #13 no incluye estos cambios. La suite E2E completa no está portada.
+- **Fuentes:** [Maestro hideKeyboard](https://docs.maestro.dev/reference/commands-available/hidekeyboard), [Firebase Auth `onAuthStateChanged`](https://firebase.google.com/docs/reference/js/auth#onauthstatechanged), [React `useRef`](https://react.dev/reference/react/useRef) y [Expo SQLite](https://docs.expo.dev/versions/v58.0.0/sdk/sqlite/).

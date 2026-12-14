@@ -306,4 +306,70 @@ describe('AuthProvider Firebase y cuenta legacy', () => {
     expect(result.current.status).toBe('legacy');
     expect(result.current.usuario?.firebaseUid).toBeNull();
   });
+
+  it('ignora una sesión local obsoleta al cerrar la sesión Firebase', async () => {
+    repo.filas.push(legacy());
+    await repo.guardarSesion(7);
+
+    let authListener: ((user: FirebaseAuth.User | null) => void) | undefined;
+    jest
+      .mocked(FirebaseAuth.onAuthStateChanged)
+      .mockImplementation((_auth, observer) => {
+        if (typeof observer === 'function') authListener = observer;
+        return jest.fn();
+      });
+
+    const usuarioLocal: Usuario = {
+      id: 7,
+      nombre: 'Ana',
+      correo: 'ana@example.test',
+      firebaseUid: null,
+      emailVerified: false,
+    };
+    const lecturasSesion: ((usuario: Usuario | null) => void)[] = [];
+    jest.spyOn(repo, 'obtenerSesion').mockImplementation(
+      () =>
+        new Promise<Usuario | null>((resolve) => {
+          lecturasSesion.push((usuario) => resolve(usuario));
+        }),
+    );
+
+    const { result } = await montar();
+    await act(async () => {
+      authListener?.(null);
+      await Promise.resolve();
+    });
+    expect(lecturasSesion).toHaveLength(1);
+
+    const firebaseUser = {
+      uid: 'uid-vinculado',
+      email: 'ana@example.test',
+      emailVerified: true,
+      getIdToken: jest.fn(async () => 'token'),
+    } as unknown as FirebaseAuth.User;
+    Object.defineProperty(auth, 'currentUser', {
+      configurable: true,
+      value: firebaseUser,
+    });
+    jest.mocked(FirebaseAuth.signOut).mockImplementation(async () => {
+      Object.defineProperty(auth, 'currentUser', {
+        configurable: true,
+        value: null,
+      });
+      authListener?.(null);
+    });
+
+    await act(async () => {
+      await result.current.cerrarSesion();
+    });
+    expect(result.current.status).toBe('anonymous');
+    expect(lecturasSesion).toHaveLength(1);
+
+    await act(async () => {
+      for (const resolver of lecturasSesion) resolver(usuarioLocal);
+      await Promise.resolve();
+    });
+    expect(result.current.status).toBe('anonymous');
+    expect(result.current.usuario).toBeNull();
+  });
 });

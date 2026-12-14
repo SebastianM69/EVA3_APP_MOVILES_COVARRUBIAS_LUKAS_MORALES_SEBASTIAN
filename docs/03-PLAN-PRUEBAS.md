@@ -70,7 +70,7 @@ Cierre de entrega: todos los casos en `APROBADO` o en `NO EJECUTADO`/`BLOQUEADO`
 
 **Último CI Appium (run `49164451831`, commit `c22df59`):** Quality y builds Android/iOS PASS; las suites WDIO/Appium fallaron; causa raíz no confirmada. Appium queda pausado. El piloto Maestro aún no tiene resultado CI.
 
-**Piloto Maestro (run `49178098888`, commit `708ef968`):** Quality PASS; Android API36.1/37.0 e iOS fallaron en la espera de `id: legacy-password`. Logs de job HTTP 403 y artifacts HTTP 401 impiden confirmar si falló Firebase login o la detección del perfil legacy. Corrección local: usar parámetros `MAESTRO_E2E_*` directamente según docs oficiales y adjuntar extractos sanitizados de logs SQLite/Auth/red al próximo resumen CI. El commit Node 24 `9156b636` es posterior al run #12; el siguiente CI deberá validarlo. CRUD/import/permisos/offline/sync/registro/reset y rendimiento siguen pendientes de portar y validar; no afirmar suite completa.
+**Piloto Maestro (run #13, `49183046594`, commit `78f87b7`):** Quality/builds PASS. Android API36.1/37.0 fallaron al tocar `auth-link-submit` con teclado abierto; iOS ejecutó login/vínculo y logout, pero el observer devolvió pantalla legacy y falló la expectativa anónima. Arreglo local: `hideKeyboard` en Maestro y guard de revisión para ignorar resoluciones Auth/SQLite atrasadas, con regresión focal 5/5. La causa iOS queda pendiente de confirmación CI. Registro/reset, CRUD, filtros, import, permisos, aislamiento, offline/sync y rendimiento siguen sin portar.
 
 ## 5. Evidencias
 

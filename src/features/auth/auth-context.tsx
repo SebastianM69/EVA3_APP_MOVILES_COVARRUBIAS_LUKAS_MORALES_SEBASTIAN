@@ -5,6 +5,7 @@ import {
   useEffect,
   useMemo,
   useReducer,
+  useRef,
   type ReactNode,
 } from 'react';
 import { AppState } from 'react-native';
@@ -177,6 +178,8 @@ function traducirErrorFirebase(error: unknown): string {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const db = useSQLiteContext();
   const repo = useMemo(() => crearUsuarioRepository(db), [db]);
+  const authStateRevision = useRef(0);
+  const logoutInProgress = useRef(false);
   const [state, dispatch] = useReducer(authReducer, {
     status: 'loading',
     usuario: null,
@@ -188,11 +191,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     let desuscribirAuth: (() => void) | null = null;
     let desuscribirAppState: (() => void) | null = null;
 
-    const publicarSesionLocal = () => {
+    const publicarSesionLocal = (revision = authStateRevision.current) => {
       void repo
         .obtenerSesion()
         .then((usuario) => {
-          if (activo) {
+          if (
+            activo &&
+            revision === authStateRevision.current &&
+            !logoutInProgress.current
+          ) {
             dispatch({
               type: 'estado_resuelto',
               estado: estadoSesionLocal(usuario),
@@ -200,7 +207,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           }
         })
         .catch(() => {
-          if (activo) {
+          if (
+            activo &&
+            revision === authStateRevision.current &&
+            !logoutInProgress.current
+          ) {
             dispatch({
               type: 'estado_resuelto',
               estado: {
@@ -231,18 +242,28 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     desuscribirAuth = onAuthStateChanged(auth, (user) => {
+      const revision = ++authStateRevision.current;
+      if (logoutInProgress.current) return;
       if (!user) {
-        publicarSesionLocal();
+        publicarSesionLocal(revision);
         return;
       }
       void resolverUsuarioFirebase(user, auth, repo)
         .then((estado) => {
-          if (activo) {
+          if (
+            activo &&
+            revision === authStateRevision.current &&
+            !logoutInProgress.current
+          ) {
             dispatch({ type: 'estado_resuelto', estado });
           }
         })
         .catch(() => {
-          if (activo) {
+          if (
+            activo &&
+            revision === authStateRevision.current &&
+            !logoutInProgress.current
+          ) {
             dispatch({
               type: 'estado_resuelto',
               estado: {
@@ -257,12 +278,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const subscription = AppState.addEventListener('change', (nextState) => {
       const usuarioFirebase = auth.currentUser;
-      if (nextState !== 'active' || !usuarioFirebase) return;
+      if (
+        nextState !== 'active' ||
+        !usuarioFirebase ||
+        logoutInProgress.current
+      ) {
+        return;
+      }
+      const revision = ++authStateRevision.current;
       void reload(usuarioFirebase)
         .then(() => usuarioFirebase.getIdToken(true))
         .then(() => resolverUsuarioFirebase(usuarioFirebase, auth, repo))
         .then((estado) => {
-          if (activo) dispatch({ type: 'estado_resuelto', estado });
+          if (
+            activo &&
+            revision === authStateRevision.current &&
+            !logoutInProgress.current
+          ) {
+            dispatch({ type: 'estado_resuelto', estado });
+          }
         })
         .catch(() => undefined);
     });
@@ -457,15 +491,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [repo]);
 
   const cerrarSesion = useCallback(async () => {
-    if (firebaseConfigurado()) {
-      const { auth } = obtenerFirebase();
-      if (auth.currentUser) await signOut(auth);
+    logoutInProgress.current = true;
+    authStateRevision.current += 1;
+    try {
+      if (firebaseConfigurado()) {
+        const { auth } = obtenerFirebase();
+        if (auth.currentUser) await signOut(auth);
+      }
+      await repo.eliminarSesion();
+      dispatch({
+        type: 'estado_resuelto',
+        estado: { status: 'anonymous', usuario: null, error: null },
+      });
+    } finally {
+      logoutInProgress.current = false;
     }
-    await repo.eliminarSesion();
-    dispatch({
-      type: 'estado_resuelto',
-      estado: { status: 'anonymous', usuario: null, error: null },
-    });
   }, [repo]);
 
   const value = useMemo(

@@ -28,6 +28,11 @@ name: Login, link legacy profile, and logout
 - tapOn:
     id: legacy-password
 - inputText: ${MAESTRO_E2E_LEGACY_PASSWORD}
+- hideKeyboard
+- extendedWaitUntil:
+    visible:
+      id: auth-link-submit
+    timeout: 5000
 - tapOn:
     id: auth-link-submit
 - runFlow:
