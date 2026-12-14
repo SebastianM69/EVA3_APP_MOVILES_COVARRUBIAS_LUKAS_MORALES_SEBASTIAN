@@ -1,0 +1,99 @@
+appId: com.sebastianm69.eva2todo
+name: Task CRUD, filters, and idempotent API import
+---
+- runFlow: subflows/firebase-login.yaml
+- tapOn:
+    id: task-create
+- tapOn:
+    text: Título
+- inputText: Maestro CRUD task
+- tapOn:
+    text: Descripción
+- inputText: Persistencia para la prueba Maestro.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- tapOn:
+    id: task-create-submit
+- scrollUntilVisible:
+    element:
+      text: Cambiar Maestro CRUD task a completada
+    direction: DOWN
+    timeout: 30000
+- assertVisible: Cambiar Maestro CRUD task a completada
+- takeScreenshot: tasks/created-pending
+- tapOn: Cambiar Maestro CRUD task a completada
+- extendedWaitUntil:
+    visible: Cambiar Maestro CRUD task a pendiente
+    timeout: 15000
+- tapOn: 'Filtrar tareas: Pendientes'
+- assertNotVisible: Cambiar Maestro CRUD task a pendiente
+- tapOn: 'Filtrar tareas: Completadas'
+- scrollUntilVisible:
+    element:
+      text: Cambiar Maestro CRUD task a pendiente
+    direction: DOWN
+    timeout: 30000
+- assertVisible: Cambiar Maestro CRUD task a pendiente
+- tapOn: 'Filtrar tareas: Todas'
+- scrollUntilVisible:
+    element:
+      text: Editar tarea Maestro CRUD task
+    direction: DOWN
+- tapOn: Editar tarea Maestro CRUD task
+- tapOn:
+    text: Título
+- eraseText
+- inputText: Maestro CRUD task editada
+- tapOn:
+    text: Descripción
+- eraseText
+- inputText: Descripción actualizada por Maestro.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- tapOn:
+    id: task-edit-submit
+- scrollUntilVisible:
+    element:
+      text: Cambiar Maestro CRUD task editada a pendiente
+    direction: DOWN
+    timeout: 30000
+- assertVisible: Cambiar Maestro CRUD task editada a pendiente
+- takeScreenshot: tasks/edited-completed
+- scrollUntilVisible:
+    element:
+      text: Eliminar tarea Maestro CRUD task editada
+    direction: DOWN
+- tapOn: Eliminar tarea Maestro CRUD task editada
+- assertVisible: Eliminar tarea
+- tapOn: Eliminar
+- extendedWaitUntil:
+    notVisible: Cambiar Maestro CRUD task editada a pendiente
+    timeout: 15000
+- assertNotVisible: Cambiar Maestro CRUD task editada a pendiente
+- tapOn: 'Filtrar tareas: Todas'
+- tapOn:
+    id: task-import
+- extendedWaitUntil:
+    visible: Se importaron 10 tareas.
+    timeout: 30000
+- assertVisible: Se importaron 10 tareas.
+- takeScreenshot: tasks/imported-ten
+- tapOn:
+    id: task-import
+- extendedWaitUntil:
+    visible: No hay tareas nuevas para importar.
+    timeout: 30000
+- assertVisible: No hay tareas nuevas para importar.
+- takeScreenshot: tasks/import-idempotent
+- tapOn:
+    id: auth-logout
+- extendedWaitUntil:
+    visible:
+      id: auth-email
+    timeout: 30000

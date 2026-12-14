@@ -1,0 +1,52 @@
+appId: com.sebastianm69.eva2todo
+name: Android offline create, sync error, and reconnect
+onFlowComplete:
+  - setAirplaneMode: disabled
+---
+- runFlow: subflows/firebase-login.yaml
+- setAirplaneMode: enabled
+- tapOn:
+    id: task-create
+- tapOn:
+    text: Título
+- inputText: Maestro offline task
+- tapOn:
+    text: Descripción
+- inputText: Se sincroniza al recuperar la red.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- tapOn:
+    id: task-create-submit
+- scrollUntilVisible:
+    element:
+      text: Cambiar Maestro offline task a completada
+    direction: DOWN
+    timeout: 30000
+- assertVisible: Cambiar Maestro offline task a completada
+- extendedWaitUntil:
+    visible: No se pudo sincronizar. Intenta nuevamente.
+    timeout: 45000
+- assertVisible: No se pudo sincronizar. Intenta nuevamente.
+- takeScreenshot: offline/saved-with-sync-error
+- setAirplaneMode: disabled
+- tapOn:
+    id: sync-now
+- extendedWaitUntil:
+    visible: Sincronizado
+    timeout: 60000
+- scrollUntilVisible:
+    element:
+      text: Cambiar Maestro offline task a completada
+    direction: DOWN
+    timeout: 30000
+- assertVisible: Cambiar Maestro offline task a completada
+- takeScreenshot: offline/reconnected-and-synced
+- tapOn:
+    id: auth-logout
+- extendedWaitUntil:
+    visible:
+      id: auth-email
+    timeout: 30000

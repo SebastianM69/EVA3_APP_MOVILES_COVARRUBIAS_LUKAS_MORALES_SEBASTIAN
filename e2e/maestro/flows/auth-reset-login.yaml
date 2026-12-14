@@ -1,0 +1,42 @@
+appId: com.sebastianm69.eva2todo
+name: Sign in with reset password and verify empty account
+---
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: auth-email
+    timeout: 30000
+- tapOn:
+    id: auth-email
+- inputText: ${MAESTRO_AUTH_EMAIL}
+- tapOn:
+    id: auth-password
+- inputText: ${MAESTRO_AUTH_RESET_PASSWORD}
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- tapOn:
+    id: auth-login-submit
+- runFlow:
+    when:
+      platform: iOS
+      visible: Not Now
+    commands:
+      - tapOn: Not Now
+- extendedWaitUntil:
+    visible:
+      id: auth-logout
+    timeout: 45000
+- extendedWaitUntil:
+    visible: Sincronizado
+    timeout: 60000
+- assertVisible: Sin tareas por ahora.
+- takeScreenshot: auth/reset-password-login-empty-account
+- tapOn:
+    id: auth-logout
+- extendedWaitUntil:
+    visible:
+      id: auth-email
+    timeout: 30000

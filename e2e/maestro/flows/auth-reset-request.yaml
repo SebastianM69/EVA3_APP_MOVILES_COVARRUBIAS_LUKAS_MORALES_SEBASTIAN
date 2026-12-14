@@ -1,0 +1,24 @@
+appId: com.sebastianm69.eva2todo
+name: Request password reset and stop for host OOB handling
+---
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: auth-email
+    timeout: 30000
+- tapOn:
+    id: auth-email
+- inputText: ${MAESTRO_AUTH_EMAIL}
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- tapOn:
+    id: auth-reset-password
+- extendedWaitUntil:
+    visible: Si la cuenta existe, recibirás instrucciones por correo.
+    timeout: 30000
+- assertVisible: Si la cuenta existe, recibirás instrucciones por correo.
+- takeScreenshot: auth/password-reset-requested
+# Host runner applies the PASSWORD_RESET OOB code and MAESTRO_AUTH_RESET_PASSWORD before auth-reset-login.yaml.

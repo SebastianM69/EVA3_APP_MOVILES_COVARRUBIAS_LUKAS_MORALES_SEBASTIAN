@@ -17,10 +17,9 @@ name: Login, link legacy profile, and logout
 - runFlow:
     when:
       platform: iOS
+      visible: Not Now
     commands:
-      - tapOn:
-          text: Not Now
-          optional: true
+      - tapOn: Not Now
 - extendedWaitUntil:
     visible:
       id: legacy-password
@@ -42,14 +41,21 @@ name: Login, link legacy profile, and logout
 - runFlow:
     when:
       platform: iOS
+      visible: Not Now
     commands:
-      - tapOn:
-          text: Not Now
-          optional: true
+      - tapOn: Not Now
 - extendedWaitUntil:
     visible:
       id: auth-logout
     timeout: 30000
+- extendedWaitUntil:
+    visible: Cambiar Legacy E2E task a completada
+    timeout: 30000
+- assertVisible: Cambiar Legacy E2E task a completada
+- extendedWaitUntil:
+    visible: Sincronizado
+    timeout: 60000
+- assertVisible: Sincronizado
 - tapOn:
     id: auth-logout
 - extendedWaitUntil:

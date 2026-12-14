@@ -1,0 +1,67 @@
+appId: com.sebastianm69.eva2todo
+name: Camera allowed preview and denied state
+---
+- runFlow: subflows/firebase-login.yaml
+- setPermissions:
+    permissions:
+      camera: allow
+- tapOn:
+    id: task-create
+- tapOn:
+    id: task-camera
+- extendedWaitUntil:
+    visible:
+      id: task-camera-capture
+    timeout: 30000
+- assertVisible:
+    id: task-camera-capture
+- takeScreenshot: camera/allowed-preview
+- tapOn:
+    id: task-camera-cancel
+- tapOn: Cancelar
+- launchApp:
+    permissions:
+      camera: deny
+- extendedWaitUntil:
+    visible:
+      id: auth-logout
+    timeout: 45000
+- tapOn:
+    id: task-create
+- tapOn:
+    id: task-camera
+- extendedWaitUntil:
+    visible:
+      id: task-camera-permission-denied
+    timeout: 30000
+- assertVisible:
+    id: task-camera-permission-denied
+- takeScreenshot: camera/denied-state
+- tapOn:
+    id: task-camera-cancel
+- tapOn:
+    text: Título
+- inputText: Maestro camera denied task
+- tapOn:
+    text: Descripción
+- inputText: Guardada sin foto por falta de permiso.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- tapOn:
+    id: task-create-submit
+- scrollUntilVisible:
+    element:
+      text: Cambiar Maestro camera denied task a completada
+    direction: DOWN
+    timeout: 30000
+- assertVisible: Cambiar Maestro camera denied task a completada
+- takeScreenshot: camera/denied-task-saved-without-photo
+- tapOn:
+    id: auth-logout
+- extendedWaitUntil:
+    visible:
+      id: auth-email
+    timeout: 30000

@@ -56,7 +56,7 @@ SQLite mantiene lectura y escritura offline. Una outbox reintenta cambios al rec
 - Sincronización local-first con outbox, snapshots, tombstones y última escritura aceptada por servidor.
 - JSONPlaceholder `GET /todos?_limit=10`; importación idempotente por origen e ID externo.
 - Fotos y GPS permanecen locales; no se usa Firebase Storage.
-- GitHub Actions ejecuta Android API 36.1/37.0 e iOS Simulator con un piloto Maestro 2.13.0; la cobertura E2E completa sigue pendiente.
+- GitHub Actions ejecuta Maestro CLI 2.13.0 en Android API 36.1/37.0 e iOS Simulator. Gate18 pasó, pero solo valida login/vínculo/logout; el port de la suite completa está en curso.
 
 La elección, necesidad, alternativa descartada, tradeoff, evidencia y fuente oficial de cada decisión están en [Decisiones de diseño U3 y justificación](#decisiones-de-diseño-u3-y-justificación).
 
@@ -76,6 +76,10 @@ La elección, necesidad, alternativa descartada, tradeoff, evidencia y fuente of
 
 **Resultado CI más reciente (run #15, `49195933147`, commit `189f91073d`):** Quality PASS. Android API36.1 completó build Release y el piloto Maestro login/vínculo/logout PASS (JUnit 1/1). Android API37 falló antes del emulador, en `assembleRelease` al resolver dependencias; API36.1 compiló el mismo commit. iOS Release build PASS; Maestro no encontró `Not Now` en el diálogo nativo `Save Password?` y después falló `legacy-password`. No demuestra paridad de la suite completa. Próximo gate aprobado: AutoFill solo en el Simulator CI, cache Gradle y logs acotados; verificar antes de portar el resto.
 
+**Gate 16 (run `49274104219`, baseline `708a5287a91a1e9ffea6f8d7817b4de7fa6159c0`):** Quality y Android API36.1/37.0 PASS; iOS Release build PASS. El piloto iOS completó login y entrada de contraseña; falló solo en `hideKeyboard`. `AutoFillPasswords` estaba desactivado y la captura no muestra el modal de AutoFill. Ver CHK-074.
+
+**Gate 18 (run `49284751207`, commit `8251d2d`):** Quality, Android API36.1, Android API37.0 e iOS PASS. Valida el piloto login/vínculo/logout; no acredita la suite completa. El port a Maestro sigue en curso y Appium permanece sin ejecutar ni eliminar hasta demostrar paridad. Ver CHK-076.
+
 # Guía técnica completa
 
 ## 1. Base U2 y cambios U3
@@ -89,7 +93,7 @@ La ruta del repositorio local es una elección de instalación del equipo, no un
 - Node.js `24.22.1` y npm 11. La versión `@wdio/* 10.2.0` exige Node `>=24.22.1 <25` o una alternativa de engine declarada por el paquete.
 - Java 21 y Android Studio con SDK, platform-tools, emuladores e imágenes API 36.1 y 37.0.
 - Xcode y iOS Simulator solo en macOS; Windows no ejecuta Xcode.
-- Firebase CLI, Appium 4.1.0 y dispositivos/emuladores configurados para E2E.
+- Firebase CLI, Maestro CLI 2.13.0 (Java 17+), Android SDK/emuladores; iOS E2E requiere macOS. Appium/WDIO se conservan como fallback hasta demostrar paridad.
 - Expo SDK 58. En el preflight del 2026-12-12: Node `24.19.0`, npm `11.17.0`, Java `21.0.12.1`; `adb` no estaba en `PATH`. El SDK contiene imágenes API 36.1/37.0, pero no había AVD configurado ni dispositivo conectado. No hay prueba visual Android.
 - Context7 MCP no estaba conectado durante la planificación; se consultaron páginas oficiales Expo, Firebase, Appium, WebdriverIO y GitHub. No se atribuye una consulta Context7.
 
@@ -307,9 +311,9 @@ Cada decisión incluye elección, necesidad U3, alternativa, motivo, costo/riesg
 - **Costo/riesgo:** fotos y coordenadas no aparecen en otros dispositivos; el usuario debe conservar el dispositivo original para esos adjuntos.
 - **Evidencia/fuente:** Jest verifica que el payload no contiene foto/GPS; Rules Emulator 7/7 PASS. Firestore remoto no se configuró; [Firebase Storage billing](https://firebase.google.com/docs/storage/faqs-storage-changes-announced-sept-2024).
 
-### U3-D-09 — GitHub Actions Android/iOS (plan Appium supersedido)
+### U3-D-09 — GitHub Actions Android/iOS con Maestro
 
-- **Estado:** Appium/WDIO queda como antecedente; el piloto Maestro se evalúa en U3-D-12. No ejecutar Appium durante la evaluación.
+- **Estado:** Maestro 2.13.0 pasó Gate18 para Android API36.1/37.0 e iOS; el port de la suite completa está en curso. No ejecutar Appium durante la migración.
 
 - **Elección/necesidad:** probar API 36.1/37.0 e iOS Simulator con automatización continua, runners separados y artefactos.
 - **Alternativa descartada:** verificación solo manual en Windows o una única versión Android.
@@ -336,13 +340,13 @@ Cada decisión incluye elección, necesidad U3, alternativa, motivo, costo/riesg
 - **Costo/riesgo:** actualizar el Node local y mantener las versiones sincronizadas. La metadata verificada en npm confirma el requisito de engine; CI lo comprobará en ejecución.
 - **Evidencia/fuente:** `npm ci`, `npx wdio --version` (`10.2.0`), `npx appium --version` (`4.1.0`), `npm run typecheck` y `npm run lint` PASS. Node local 24.19.0 produce `EBADENGINE`; CI usa `.nvmrc` 24.22.1. `@wdio/local-runner@10.2.0` se añadió tras el error del run7; `npm ci` y resolución ESM PASS. Appium aún no completó la suite. [WDIO CLI 10.2.0](https://www.npmjs.com/package/@wdio/cli/v/10.2.0), [Appium 4.1.0](https://www.npmjs.com/package/appium/v/4.1.0), [UiAutomator2 10.8.5](https://www.npmjs.com/package/appium-uiautomator2-driver/v/10.8.5) y [XCUITest 13.9.8](https://www.npmjs.com/package/appium-xcuitest-driver/v/13.9.8).
 
-### U3-D-12 — Piloto de automatización Maestro
+### U3-D-12 — Migración de automatización UI a Maestro
 
-- **Elección/necesidad:** probar Maestro CLI `2.13.0` en Android API 36.1/37.0 e iOS Simulator, sin más ejecuciones Appium.
-- **Alternativa descartada:** seguir invirtiendo en depurar la suite Appium después de varios runs móviles fallidos.
-- **Motivo:** evaluar un runner UI distinto con selectores accesibles y comandos multiplataforma, antes de decidir una migración total.
-- **Costo/riesgo:** el piloto solo cubre login/vínculo legacy; registro/verificación/reset, CRUD, filtros, importación, permisos, offline/sync y rendimiento aún no tienen paridad Maestro.
-- **Evidencia/fuente:** run #14 `49190247099` crashó Android por rol de accesibilidad inválido en RN 0.88.2; iOS no ejecutó Maestro. Ver CHK-072. [React Native 0.88 Accessibility](https://reactnative.dev/docs/0.88/accessibility).
+- **Elección/necesidad:** portar la suite E2E a Maestro CLI `2.13.0` para Android API 36.1/37.0 e iOS Simulator; no volver a ejecutar Appium.
+- **Alternativa descartada:** seguir invirtiendo en depurar Appium después de repetidos fallos de CI.
+- **Motivo:** Gate18 completó el piloto en las tres plataformas móviles; procede portar la cobertura restante a Maestro antes de cerrar la migración.
+- **Costo/riesgo:** la suite Maestro completa aún no tiene paridad; Appium/WDIO y sus configs se conservan hasta que los flujos migrados y el CI pasen. El gate18 cubre solo login/vínculo/logout.
+- **Evidencia/fuente:** run `49284751207`: Quality y Android API36.1/37.0 e iOS PASS; ver CHK-076. Gate16 localizó `hideKeyboard` como único fallo del piloto iOS y Gate17 lo limitó a Android; ver CHK-074/075. [Maestro Flow Control](https://docs.maestro.dev/maestro-flows/flow-control), [Maestro Commands](https://docs.maestro.dev/reference/commands-available).
 
 ### U3-D-13 — Tráfico HTTP solo en builds con Firebase Emulator
 
@@ -370,11 +374,11 @@ Cada decisión incluye elección, necesidad U3, alternativa, motivo, costo/riesg
 
 ### U3-D-16 — AutoFill desactivado solo en Simulator CI
 
-- **Elección/necesidad:** desactivar `AutoFillPasswords` solo en el Simulator de CI para que el diálogo de guardado de credenciales no bloquee el piloto Maestro. No cambiar los campos ni la conducta de la app en dispositivos reales.
-- **Alternativa descartada:** desactivar AutoFill en la app o tocar el botón del diálogo por coordenadas.
-- **Motivo:** run #15 llegó a «Vincular cuenta local», pero Maestro no pudo interactuar con «Not Now»; el issue #3277 describe el mismo límite. El ajuste se verifica de vuelta antes de abrir la app.
-- **Costo/riesgo:** el E2E no valida AutoFill del sistema; el binario de producción y los usuarios no cambian. Meta idb es una herramienta adicional del runner; el gate debe confirmar que cierra este diálogo concreto.
-- **Evidencia/fuente:** screenshot, `commands.json` y JUnit del run `49195933147`; [Maestro #3277](https://github.com/mobile-dev-inc/Maestro/issues/3277), [Apple Password AutoFill](https://developer.apple.com/documentation/security/password-autofill), [Meta idb Simulator settings](https://github.com/meta/idb/blob/main/FBSimulatorServices/Configuration/SimulatorSetting.swift) y [instalación idb](https://fbidb.io/idb/installation/).
+- **Elección/necesidad:** desactivar `AutoFillPasswords` solo en el iOS Simulator CI; no cambiar los campos ni la conducta de la app o dispositivos reales.
+- **Alternativa descartada:** desactivar AutoFill en la app o pulsar el diálogo por coordenadas.
+- **Motivo:** el run #15 mostró el modal `Save Password?`; Gate16 confirmó `AutoFillPasswords=false` y la captura no mostró el modal. El único fallo restante fue `hideKeyboard`.
+- **Costo/riesgo:** el E2E no valida AutoFill del sistema; producción no cambia. `idb` es una herramienta adicional del runner.
+- **Evidencia/fuente:** runs `49195933147` y `49274104219`; [Maestro #3277](https://github.com/mobile-dev-inc/Maestro/issues/3277), [Apple Password AutoFill](https://developer.apple.com/documentation/security/password-autofill), [Meta idb Simulator settings](https://github.com/meta/idb/blob/main/FBSimulatorServices/Configuration/SimulatorSetting.swift) y [instalación idb](https://fbidb.io/idb/installation/).
 
 ### U3-D-17 — Cache Gradle y diagnósticos acotados
 
@@ -390,7 +394,7 @@ Cada decisión incluye elección, necesidad U3, alternativa, motivo, costo/riesg
 - Reproducción del defecto Expo Go/Metro: comparar con builds Release Android/iOS que incluyen el bundle; el resultado solo se afirma después de abrir la aplicación sin Metro.
 - Rendimiento: tres mediciones equivalentes con 100 tareas; registrar mediana, dispositivo, commit y perfil. Si p50 empeora más de 10 % o aparecen renders repetidos, perfilar, corregir causa raíz y repetir.
 - Seguridad: `npm audit`, revisión de reglas, logs y secretos al inicio, después del sync y antes de publicar. Pentest solo en emuladores locales.
-- Gates locales ya ejecutados: `npm ci`, Expo install check, typecheck, ESLint, Prettier, Jest `13` suites/`54`, Rules Emulator `7/7`, Android prebuild y `npm run audit:security` sin altas/críticas. Pendientes: CI del piloto Maestro, paridad E2E completa, Android Release APK, iOS Simulator, permisos/offline visuales, baseline pre/post de rendimiento y artifacts en `origin/main`.
+- Gates locales ya ejecutados: `npm ci`, Expo install check, typecheck, ESLint, Prettier, Jest `13` suites/`54`, Rules Emulator `7/7`, Android prebuild y `npm run audit:security` sin altas/críticas. Gate18 validó el piloto; pendientes: CI de la suite Maestro completa, paridad de flujos, benchmark de 100 tareas, revisión de artifacts y publicación/CI verde en `origin/main`.
 
 ## Fuentes oficiales
 

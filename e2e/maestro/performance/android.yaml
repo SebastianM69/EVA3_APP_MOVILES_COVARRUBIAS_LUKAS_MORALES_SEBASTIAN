@@ -1,0 +1,70 @@
+appId: com.sebastianm69.eva2todo
+name: Android local task read performance benchmark
+---
+# Runner precondition: installed app with clean SQLite and a fresh, unverified Auth Emulator account.
+# The initial launch is setup; the repeat below performs exactly three measured restarts.
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: auth-email
+    timeout: 30000
+- tapOn:
+    id: auth-email
+- inputText: ${MAESTRO_PERF_EMAIL}
+- tapOn:
+    id: auth-password
+- inputText: ${MAESTRO_PERF_FIREBASE_PASSWORD}
+- tapOn:
+    id: auth-login-submit
+- extendedWaitUntil:
+    visible:
+      id: task-create
+    timeout: 60000
+- assertVisible: Sin tareas por ahora.
+- evalScript: ${output.performanceTaskIndex = 1}
+- repeat:
+    times: 100
+    commands:
+      - evalScript: ${output.performanceTaskTitle = 'Perf ' + ('000' + output.performanceTaskIndex).slice(-3)}
+      - evalScript: ${output.performanceTaskAccessibleLabel = 'Cambiar ' + output.performanceTaskTitle + ' a completada'}
+      - tapOn:
+          id: task-create
+      - tapOn: Título
+      - inputText: ${output.performanceTaskTitle}
+      - tapOn: Descripción
+      - inputText: Datos locales para medir lectura de cien tareas.
+      - hideKeyboard
+      - tapOn:
+          id: task-create-submit
+      - extendedWaitUntil:
+          visible:
+            id: task-create
+          timeout: 30000
+      - extendedWaitUntil:
+          visible:
+            text: ${output.performanceTaskAccessibleLabel}
+          timeout: 30000
+      - evalScript: ${output.performanceTaskIndex++}
+- assertVisible:
+    text: Cambiar Perf 100 a completada
+- repeat:
+    times: 3
+    commands:
+      - runScript:
+          file: metric.js
+          env:
+            ACTION: start
+      - launchApp
+      - extendedWaitUntil:
+          visible:
+            text: Cambiar Perf 100 a completada
+          timeout: 60000
+      - runScript:
+          file: metric.js
+          env:
+            ACTION: record
+- takeScreenshot: android-performance
+- runScript:
+    file: metric.js
+    env:
+      ACTION: emit

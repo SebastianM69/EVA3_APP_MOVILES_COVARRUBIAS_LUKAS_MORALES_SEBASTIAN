@@ -1,0 +1,36 @@
+appId: com.sebastianm69.eva2todo
+name: Sign in with the linked Firebase profile
+---
+- launchApp
+- extendedWaitUntil:
+    visible:
+      id: auth-email
+    timeout: 30000
+- tapOn:
+    id: auth-email
+- inputText: ${MAESTRO_E2E_EMAIL}
+- tapOn:
+    id: auth-password
+- inputText: ${MAESTRO_E2E_FIREBASE_PASSWORD}
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- tapOn:
+    id: auth-login-submit
+- runFlow:
+    when:
+      platform: iOS
+      visible: Not Now
+    commands:
+      - tapOn: Not Now
+- extendedWaitUntil:
+    visible:
+      id: auth-logout
+    timeout: 45000
+- extendedWaitUntil:
+    visible: Sincronizado
+    timeout: 60000
+- assertVisible: Sincronizado
+- takeScreenshot: auth/firebase-linked-and-synced

@@ -1437,3 +1437,29 @@ Autorización expresa del usuario para iniciar la etapa de implementación.
 - **Causa Android37:** no confirmada más allá de resolución Maven; API36.1 del mismo commit sí resolvió el build. No bajar versiones ni atribuirlo a la API del emulador sin más evidencia.
 - **Decisión aprobada:** gate acotado: desactivar AutoFill solo en el iOS Simulator CI con una preferencia verificada; cachear dependencias Gradle; no subir el log iOS bruto; mantener intacto el comportamiento de la app. La migración completa queda condicionada al gate verde.
 - **Fuentes:** [Apple Password AutoFill](https://developer.apple.com/documentation/security/password-autofill), [Maestro #3277](https://github.com/mobile-dev-inc/Maestro/issues/3277), [Meta idb](https://github.com/meta/idb/blob/main/FBSimulatorServices/Configuration/SimulatorSetting.swift), [Gradle dependency cache](https://docs.gradle.org/current/userguide/dependency_caching.html).
+
+## CHK-074 — Gate16: AutoFill controlado; fallo aislado en hideKeyboard
+
+- **Fecha:** 2026-12-14.
+- **Run:** `49274104219`, baseline `708a5287a91a1e9ffea6f8d7817b4de7fa6159c0`.
+- **Resultado:** Quality y Android API36.1/37.0 PASS; iOS Release build PASS. El piloto iOS completó login, localizó `legacy-password` y completó la contraseña; el único comando fallido fue `hideKeyboard`.
+- **AutoFill:** la preferencia global `AutoFillPasswords` se leyó como `false`; la captura no muestra el modal nativo. No modificar la app por este gate.
+- **Decisión:** Gate17 limitará `hideKeyboard` a Android; iOS verificará visibilidad de `auth-link-submit` y tocará el botón directamente.
+- **Fuentes:** artifacts del run y [Maestro hideKeyboard](https://docs.maestro.dev/reference/commands-available/hidekeyboard), [Apple Password AutoFill](https://developer.apple.com/documentation/security/password-autofill), [Meta idb](https://github.com/meta/idb/blob/main/FBSimulatorServices/Configuration/SimulatorSetting.swift).
+
+## CHK-075 — Gate17: corrección focalizada de teclado iOS
+
+- **Fecha:** 2026-12-14.
+- **Cambio:** commit `8251d2d`; modifica solo `e2e/maestro/login-link.yaml` sobre baseline `708a5287a91a1e9ffea6f8d7817b4de7fa6159c0`.
+- **Corrección:** `hideKeyboard` se ejecuta solo en Android; en iOS el flujo comprueba que `auth-link-submit` está visible y lo pulsa directamente. Sin cambios en la app, Firebase, SecureStore, dependencias ni configuración de runners.
+- **Verificación local:** `npm run format:check` PASS antes del push; Gate18 pendiente en el momento del cambio.
+- **Fuentes:** [Maestro hideKeyboard](https://docs.maestro.dev/reference/commands-available/hidekeyboard).
+
+## CHK-076 — Gate18: piloto Maestro multiplataforma PASS
+
+- **Fecha:** 2026-12-14.
+- **Run:** `49284751207`, commit `8251d2d`, rama `u3-evaluacion`.
+- **Resultado:** Quality, Android API36.1, Android API37.0 e iOS PASS; duración total 42:13. El gate valida solo login/vínculo/logout, no la paridad de la suite E2E completa.
+- **Decisión:** iniciar el port completo a Maestro. Mantener Appium/WDIO sin ejecución ni borrado hasta pasar los flujos portados, sus checks y CI.
+- **Evidencia:** run y artifacts publicados en GitHub Actions; revisión de artifacts de cobertura completa sigue pendiente.
+- **Fuentes:** [Maestro Flows](https://docs.maestro.dev/maestro-flows), [Maestro CLI](https://docs.maestro.dev/cli/installation).

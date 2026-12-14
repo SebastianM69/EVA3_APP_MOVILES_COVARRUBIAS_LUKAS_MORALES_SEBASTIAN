@@ -105,25 +105,25 @@ La tabla registra tecnologías y evidencia disponible; no afirma superioridad ni
 
 ## 7. Decisiones de arquitectura U3
 
-Las decisiones U3-D-01 a U3-D-11 fueron aprobadas en el plan U3 y se justifican individualmente en `README.md`. Esta sección fija los contratos vigentes. SQLCipher tiene migración Jest 5/5 y build nativo pendiente por Windows. Auth/vínculo y sync local-first tienen pruebas unitarias; Auth/Firestore Emulator y configuración remota siguen pendientes.
+Las decisiones U3-D-01 a U3-D-17 están documentadas y se justifican individualmente en `README.md`. Gate18 validó el piloto Maestro en CI; la migración de la suite completa está en curso. Esta sección fija los contratos vigentes. SQLCipher tiene migración Jest 5/5 y build nativo pendiente por Windows. Auth/vínculo y sync local-first tienen pruebas unitarias; la configuración remota sigue pendiente.
 
-| ID      | Contrato aprobado                                                                                                                 |
-| ------- | --------------------------------------------------------------------------------------------------------------------------------- |
-| U3-D-01 | Conservar React Native + Expo; no migrar a Ionic/Capacitor.                                                                       |
-| U3-D-02 | README como informe de hasta seis páginas más guía; publicación completa en GitHub, sin ZIP/RAR.                                  |
-| U3-D-03 | Firebase Authentication email/password + Firestore; email verificado y reglas por UID; sin cuenta de servicio.                    |
-| U3-D-04 | SQLCipher con clave aleatoria de 256 bits en SecureStore; migración legacy transaccional y fail-safe.                             |
-| U3-D-05 | Vincular legacy solo tras reautenticación local y correo normalizado coincidente/verificado; conservar modo local si falla.       |
-| U3-D-06 | SQLite local-first, outbox, `onSnapshot`, tombstones y última escritura aceptada por servidor; los conflictos no se fusionan.     |
-| U3-D-07 | Importación manual JSONPlaceholder `GET /todos?_limit=10`, validada e idempotente por `source/external_id`.                       |
-| U3-D-08 | Firestore no recibe foto, URI, latitud ni longitud; esos datos permanecen locales.                                                |
-| U3-D-09 | GitHub Actions Android API 36.1/37.0 + iOS Simulator; piloto Maestro 2.13.0. Appium/WDIO quedó supersedido durante la evaluación. |
-| U3-D-10 | IDs `com.sebastianm69.eva2todo`, permisos iOS explícitos y test IDs/labels estables para automatización UI.                       |
-| U3-D-11 | Node 24.22.1 y Maestro CLI 2.13.0 (Java 17+); WDIO/Appium y drivers quedan heredados, sin ejecución.                              |
-| U3-D-12 | Piloto Maestro limitado a login/vínculo; evaluar paridad antes de migrar el resto de la suite.                                    |
-| U3-D-13 | Cleartext HTTP habilitado solo en builds Android con Firebase Emulator; producción mantiene el valor `false`.                     |
-| U3-D-14 | Acciones GitHub first-party en runtime Node 24: checkout/setup-node/setup-java/cache v5 y upload-artifact v7.                     |
-| U3-D-15 | Redactar credenciales E2E y texto de entrada en logs/debug artifacts antes de upload; mantener evidencia no secreta.              |
+| ID      | Contrato aprobado                                                                                                                                                |
+| ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| U3-D-01 | Conservar React Native + Expo; no migrar a Ionic/Capacitor.                                                                                                      |
+| U3-D-02 | README como informe de hasta seis páginas más guía; publicación completa en GitHub, sin ZIP/RAR.                                                                 |
+| U3-D-03 | Firebase Authentication email/password + Firestore; email verificado y reglas por UID; sin cuenta de servicio.                                                   |
+| U3-D-04 | SQLCipher con clave aleatoria de 256 bits en SecureStore; migración legacy transaccional y fail-safe.                                                            |
+| U3-D-05 | Vincular legacy solo tras reautenticación local y correo normalizado coincidente/verificado; conservar modo local si falla.                                      |
+| U3-D-06 | SQLite local-first, outbox, `onSnapshot`, tombstones y última escritura aceptada por servidor; los conflictos no se fusionan.                                    |
+| U3-D-07 | Importación manual JSONPlaceholder `GET /todos?_limit=10`, validada e idempotente por `source/external_id`.                                                      |
+| U3-D-08 | Firestore no recibe foto, URI, latitud ni longitud; esos datos permanecen locales.                                                                               |
+| U3-D-09 | GitHub Actions Android API 36.1/37.0 + iOS Simulator con Maestro 2.13.0; port de suite completa en curso. Appium/WDIO no se ejecuta y se conserva hasta paridad. |
+| U3-D-10 | IDs `com.sebastianm69.eva2todo`, permisos iOS explícitos y test IDs/labels estables para automatización UI.                                                      |
+| U3-D-11 | Node 24.22.1 y Maestro CLI 2.13.0 (Java 17+); WDIO/Appium y drivers quedan heredados, sin ejecución.                                                             |
+| U3-D-12 | Gate18 pasó el piloto login/vínculo/logout; migrar la suite completa a Maestro y exigir paridad antes de retirar Appium/WDIO.                                    |
+| U3-D-13 | Cleartext HTTP habilitado solo en builds Android con Firebase Emulator; producción mantiene el valor `false`.                                                    |
+| U3-D-14 | Acciones GitHub first-party en runtime Node 24: checkout/setup-node/setup-java/cache v5 y upload-artifact v7.                                                    |
+| U3-D-15 | Redactar credenciales E2E y texto de entrada en logs/debug artifacts antes de upload; mantener evidencia no secreta.                                             |
 
 | U3-D-16 | AutoFill desactivado solo en el iOS Simulator CI vía preferencia global `AutoFillPasswords`; la app permanece intacta. |
 | U3-D-17 | Cache de módulos Gradle/wrapper y logs de CI filtrados/redactados; no bajar versiones por el fallo de resolución de un runner. |

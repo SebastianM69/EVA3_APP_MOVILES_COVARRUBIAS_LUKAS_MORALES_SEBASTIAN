@@ -65,11 +65,12 @@
     "audit:security": "npm audit --audit-level=high",
     "test:e2e:android": "firebase emulators:exec --only auth,firestore --project demo-eva2-rules --config firebase.json \"wdio run e2e/wdio.android.conf.cjs\"",
     "test:e2e:ios": "firebase emulators:exec --only auth,firestore --project demo-eva2-rules --config firebase.json \"wdio run e2e/wdio.ios.conf.cjs\"",
-    "test:e2e:maestro:android": "firebase emulators:exec --only auth,firestore --project demo-eva2-rules --config firebase.json \"node scripts/run-maestro-pilot.mjs android\"",
-    "test:e2e:maestro:ios": "firebase emulators:exec --only auth,firestore --project demo-eva2-rules --config firebase.json \"node scripts/run-maestro-pilot.mjs ios\"",
+    "test:e2e:maestro:android": "firebase emulators:exec --only auth,firestore --project demo-eva2-rules --config firebase.json \"node scripts/run-maestro-suite.mjs android\"",
+    "test:e2e:maestro:ios": "firebase emulators:exec --only auth,firestore --project demo-eva2-rules --config firebase.json \"node scripts/run-maestro-suite.mjs ios\"",
     "test:performance:android": "firebase emulators:exec --only auth,firestore --project demo-eva2-rules --config firebase.json \"wdio run e2e/wdio.performance.android.conf.cjs\"",
+    "test:performance:maestro:android": "firebase emulators:exec --only auth,firestore --project demo-eva2-rules --config firebase.json \"node scripts/run-maestro-suite.mjs android performance\"",
     "lint": "eslint .",
-    "format:check": "prettier --check src package.json app.json app.config.js tsconfig.json eslint.config.js .prettierrc.json README.md AGENTS.md docs firebase.json scripts/firestore-rules.rules.test.mjs scripts/patch-expo-modules-scan-timeout.mjs scripts/run-maestro-pilot.mjs e2e .github/workflows/u3-mobile-ci.yml"
+    "format:check": "prettier --check src package.json app.json app.config.js tsconfig.json eslint.config.js .prettierrc.json README.md AGENTS.md docs firebase.json scripts/firestore-rules.rules.test.mjs scripts/patch-expo-modules-scan-timeout.mjs scripts/run-maestro-pilot.mjs scripts/run-maestro-suite.mjs e2e .github/workflows/u3-mobile-ci.yml"
   },
   "overrides": {
     "tar": "8.1.8"

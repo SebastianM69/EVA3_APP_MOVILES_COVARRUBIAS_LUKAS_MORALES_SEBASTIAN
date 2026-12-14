@@ -252,6 +252,17 @@ jobs:
           if [ -f "$RUNNER_TEMP/android-maestro-sanitized.log" ]; then
             tail -n 1000 "$RUNNER_TEMP/android-maestro-sanitized.log" > artifacts/android-maestro-tail.log
           fi
+          if [ -f "$RUNNER_TEMP/android-performance-sanitized.log" ]; then
+            tail -n 1000 "$RUNNER_TEMP/android-performance-sanitized.log" > artifacts/android-performance-tail.log
+          fi
+          if [ -f e2e/artifacts/performance-android.json ]; then
+            {
+              echo '### Android Maestro performance baseline'
+              echo '```json'
+              cat e2e/artifacts/performance-android.json
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
           if [ -f "$RUNNER_TEMP/android-emulator-startup.log" ]; then
             tail -n 100 "$RUNNER_TEMP/android-emulator-startup.log" > artifacts/android-emulator-startup-tail.log
             {
@@ -414,7 +425,7 @@ jobs:
           APP_PATH="$(find "$DERIVED_DATA/Build/Products/Release-iphonesimulator" -maxdepth 1 -name '*.app' -print -quit)"
           test -d "$APP_PATH"
           xcrun simctl install "${{ steps.simulator.outputs.udid }}" "$APP_PATH"
-      - name: Run Maestro login/link pilot
+      - name: Run Maestro E2E suite
         env:
           IOS_SIMULATOR_UDID: ${{ steps.simulator.outputs.udid }}
           MAESTRO_CLI_NO_ANALYTICS: '1'
@@ -438,7 +449,7 @@ jobs:
             "$IOS_MAESTRO_LOG" > "$SANITIZED_LOG"
           if [ "$TEST_STATUS" -ne 0 ]; then
             {
-              echo '### Maestro iOS login/link failure'
+              echo '### Maestro iOS E2E suite failure'
               echo 'Last 100 lines (Auth Emulator codes redacted):'
               echo '```text'
               tail -n 100 "$SANITIZED_LOG"
@@ -450,10 +461,10 @@ jobs:
             ERROR_DETAIL="${ERROR_DETAIL//$'\n'/'%0A'}"
             ERROR_DETAIL="${ERROR_DETAIL//'::'/'%3A%3A'}"
             if [ -z "$ERROR_DETAIL" ]; then ERROR_DETAIL="Exit code $TEST_STATUS; inspect the step summary and Maestro artifacts."; fi
-            echo "::error title=Maestro iOS pilot failed::$ERROR_DETAIL"
+            echo "::error title=Maestro iOS E2E suite failed::$ERROR_DETAIL"
             exit "$TEST_STATUS"
           fi
-          echo 'Maestro iOS login/link pilot: PASS' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Maestro iOS E2E suite: PASS' >> "$GITHUB_STEP_SUMMARY"
       - name: Capture iOS diagnostics
         if: always()
         run: |

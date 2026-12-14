@@ -50,17 +50,17 @@ Cierre de entrega: todos los casos en `APROBADO` o en `NO EJECUTADO`/`BLOQUEADO`
 
 > Plan autorizado; resultados U2 de las secciones 1–3 son históricos. Ver ejecución real y bloqueos en la bitácora.
 
-| Área                | Caso/gate U3                                                                                                                      | Resultado observable                                                                          |
-| ------------------- | --------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| SQLCipher           | Fixture con 2 usuarios/3 tareas, foto/GPS; clave correcta/incorrecta; segunda migración                                           | Valores y sesión conservados, clave inválida no borra DB legacy/cifrada, migración repetible. |
-| Auth/vínculo        | Alta, login, reset, verificación, reenvío; correo igual/diferente; reauth local                                                   | Solo cuenta verificada sincroniza; fallo conserva tareas legacy y hash/salt.                  |
-| Sync                | Crear/editar/borrar offline, reiniciar Release sin Metro, reconectar, snapshot remoto                                             | Una sola tarea, estado synced, tombstone no resucita borrados; pendiente local no se pisa.    |
-| Import API          | Respuesta válida repetida, timeout, HTTP 500 y JSON inválido                                                                      | No hay duplicados; errores conservan lista previa y muestran mensaje definido.                |
-| Privacidad          | Permisos cámara/GPS denegados y concedidos; inspección Firestore                                                                  | Adjuntos/coordenadas solo locales; payload remoto no contiene URI/foto/GPS/credenciales.      |
-| Rules Emulator      | anónimo, no verificado, UID ajeno, owner CRUD, owner falsificado, campo/límite inválido                                           | Denegaciones y permisos coinciden con `firestore.rules`; nunca probar producción.             |
-| Maestro Android/iOS | Piloto: login/vínculo; objetivo completo: registro/verificación/reset, CRUD/filtros, import, permisos, aislamiento y offline/sync | Selección por `testID`/label; JUnit, screenshots y logs; paridad completa pendiente.          |
-| Rendimiento         | Lista de 100 tareas, tres corridas iguales antes/después                                                                          | Mediana documentada; regresión si p50 empeora >10 % o hay renders repetidos.                  |
-| CI                  | quality, Android API36.1/37.0, iOS Simulator en macOS                                                                             | Todos los jobs del último commit de `origin/main` verdes y artifacts accesibles.              |
+| Área                | Caso/gate U3                                                                                                          | Resultado observable                                                                          |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| SQLCipher           | Fixture con 2 usuarios/3 tareas, foto/GPS; clave correcta/incorrecta; segunda migración                               | Valores y sesión conservados, clave inválida no borra DB legacy/cifrada, migración repetible. |
+| Auth/vínculo        | Alta, login, reset, verificación, reenvío; correo igual/diferente; reauth local                                       | Solo cuenta verificada sincroniza; fallo conserva tareas legacy y hash/salt.                  |
+| Sync                | Crear/editar/borrar offline, reiniciar Release sin Metro, reconectar, snapshot remoto                                 | Una sola tarea, estado synced, tombstone no resucita borrados; pendiente local no se pisa.    |
+| Import API          | Respuesta válida repetida, timeout, HTTP 500 y JSON inválido                                                          | No hay duplicados; errores conservan lista previa y muestran mensaje definido.                |
+| Privacidad          | Permisos cámara/GPS denegados y concedidos; inspección Firestore                                                      | Adjuntos/coordenadas solo locales; payload remoto no contiene URI/foto/GPS/credenciales.      |
+| Rules Emulator      | anónimo, no verificado, UID ajeno, owner CRUD, owner falsificado, campo/límite inválido                               | Denegaciones y permisos coinciden con `firestore.rules`; nunca probar producción.             |
+| Maestro Android/iOS | Port completo: registro/verificación/reset, login/vínculo, CRUD/filtros, import, permisos, aislamiento y offline/sync | Gate18 piloto PASS; paridad completa, benchmark y evidencia de todos los flujos pendientes.   |
+| Rendimiento         | Lista de 100 tareas, tres corridas iguales antes/después                                                              | Mediana documentada; regresión si p50 empeora >10 % o hay renders repetidos.                  |
+| CI                  | quality, Android API36.1/37.0, iOS Simulator en macOS                                                                 | Todos los jobs del último commit de `origin/main` verdes y artifacts accesibles.              |
 
 **Smoke local adicional:** Auth Emulator verificó correo, reset de clave y limpieza de cuenta sintética; no ejecuta UI Maestro ni Appium.
 
@@ -73,6 +73,10 @@ Cierre de entrega: todos los casos en `APROBADO` o en `NO EJECUTADO`/`BLOQUEADO`
 **Piloto Maestro (run #14, `49190247099`, commit `31cdd0d`):** Quality/builds PASS. Android API36.1/37.0 fallaron tras el tap de vínculo; device-logcat confirma crash RN `Invalid accessibility role value: status` al montar `RCTText`. Fix local elimina el rol inválido y usa `text`/`accessibilityLiveRegion="polite"`. iOS no llegó a Maestro: build Xcode cancelado. El run #14 tampoco valida el fix de logout iOS. Credenciales E2E aparecieron en logs; scrubber actualizado. Suite completa aún pendiente.
 
 **Resultado del run Maestro #15 (`49195933147`, commit `189f91073d`):** Quality PASS. Android API36.1: Release build y piloto login/vínculo/logout PASS (JUnit 1/1). Android API37: falló `assembleRelease` por resolución de dependencias antes de iniciar el emulador; causa HTTP exacta no confirmada. iOS: Release build PASS; el diálogo nativo `Save Password?` bloqueó Maestro y falló la aserción `legacy-password`. Ningún resultado acredita la suite completa. Gate de viabilidad: desactivar AutoFill solo en el Simulator CI, cachear Gradle y conservar diagnósticos acotados; luego decidir el port total con evidencia.
+
+**Gate16 (run `49274104219`, baseline `708a5287a91a1e9ffea6f8d7817b4de7fa6159c0`):** Quality y Android API36.1/37.0 PASS; iOS Release build PASS. El flujo iOS inició sesión, localizó `legacy-password` y completó la contraseña; falló solo al ejecutar `hideKeyboard`. `AutoFillPasswords` se verificó en `false`, sin modal de sistema en la captura. Ver CHK-074.
+
+**Gate18 (run `49284751207`, commit `8251d2d`):** Quality, Android API36.1, Android API37.0 e iOS PASS. El JUnit/artifacts pertenecen al piloto login/vínculo/logout; esto no acredita paridad de la suite completa. Port Maestro en curso; Appium no se ejecuta ni elimina hasta completar gates de paridad. Ver CHK-076.
 
 ## 5. Evidencias
 

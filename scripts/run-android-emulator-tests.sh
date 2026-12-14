@@ -78,7 +78,7 @@ sanitized_log="$runner_temp/android-maestro-sanitized.log"
 redact_auth_log "$maestro_log" > "$sanitized_log"
 if [ "$test_status" -ne 0 ]; then
   {
-    echo '### Maestro Android login/link failure'
+    echo '### Maestro Android E2E suite failure'
     echo 'Last 100 lines (Auth Emulator codes redacted):'
     echo '```text'
     tail -n 100 "$sanitized_log"
@@ -90,8 +90,33 @@ if [ "$test_status" -ne 0 ]; then
   error_detail="${error_detail//$'\n'/'%0A'}"
   error_detail="${error_detail//'::'/'%3A%3A'}"
   if [ -z "$error_detail" ]; then error_detail="Exit code $test_status; inspect the step summary."; fi
-  echo "::error title=Maestro Android pilot failed::$error_detail"
+  echo "::error title=Maestro Android E2E suite failed::$error_detail"
   exit "$test_status"
 fi
 
-echo 'Maestro Android login/link pilot: PASS' >> "$step_summary"
+echo 'Maestro Android E2E suite: PASS' >> "$step_summary"
+
+if [ "$api_level" = '36.1' ]; then
+  # CI uses a throwaway emulator; reset its app data for a clean performance dataset.
+  adb shell pm clear com.sebastianm69.eva2todo
+  performance_log="$runner_temp/android-performance.log"
+  performance_sanitized_log="$runner_temp/android-performance-sanitized.log"
+  set +e
+  MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_DRIVER_STARTUP_TIMEOUT=180000 \
+    npm run test:performance:maestro:android > "$performance_log" 2>&1
+  performance_status=$?
+  set -e
+  redact_auth_log "$performance_log" > "$performance_sanitized_log"
+  if [ "$performance_status" -ne 0 ]; then
+    {
+      echo '### Maestro Android performance benchmark failure'
+      echo 'Last 100 lines (Auth Emulator codes redacted):'
+      echo '```text'
+      tail -n 100 "$performance_sanitized_log"
+      echo '```'
+    } >> "$step_summary"
+    tail -n 100 "$performance_sanitized_log" >&2
+    exit "$performance_status"
+  fi
+  echo 'Maestro Android performance benchmark: PASS' >> "$step_summary"
+fi
