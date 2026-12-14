@@ -160,9 +160,23 @@ jobs:
       - run: npx expo install --check
       - name: Generate native Android project
         run: npx expo prebuild --platform android
+      - name: Cache Android Gradle dependencies
+        uses: actions/cache@v5
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: gradle-${{ runner.os }}-${{ hashFiles('package-lock.json', 'android/gradle/wrapper/gradle-wrapper.properties', 'android/gradle.properties', 'android/**/*.gradle', 'android/**/*.gradle.kts', 'android/**/*.toml') }}
       - name: Build Release APK
         working-directory: android
-        run: ./gradlew --no-daemon assembleRelease
+        shell: bash
+        run: |
+          BUILD_LOG="$RUNNER_TEMP/android-gradle-build.log"
+          set +e
+          ./gradlew --no-daemon assembleRelease 2>&1 | tee "$BUILD_LOG"
+          BUILD_STATUS=${PIPESTATUS[0]}
+          set -e
+          exit "$BUILD_STATUS"
       - uses: actions/cache@v5
         with:
           path: ~/.maestro
@@ -202,6 +216,24 @@ jobs:
         if: always()
         run: |
           mkdir -p artifacts
+          if [ -f "$RUNNER_TEMP/android-gradle-build.log" ]; then
+            sed -E \
+              -e 's#oobCode=[^&[:space:]]+#oobCode=[REDACTED]#g' \
+              -e 's#idToken=[^&[:space:]]+#idToken=[REDACTED]#g' \
+              -e 's#refreshToken=[^&[:space:]]+#refreshToken=[REDACTED]#g' \
+              -e 's#Inputting text:.*#Inputting text: [REDACTED]#g' \
+              -e 's#[[:alnum:]._%+-]+@example\.test#[TEST_EMAIL]#g' \
+              "$RUNNER_TEMP/android-gradle-build.log" | tail -n 1000 > artifacts/android-gradle-build-tail.log
+            GRADLE_DETAIL="$(grep -Ei 'Could not find|Could not resolve|Could not parse POM|BUILD FAILED|FAILURE: Build failed' artifacts/android-gradle-build-tail.log | tail -n 12 || true)"
+            if [ -n "$GRADLE_DETAIL" ]; then
+              {
+                echo '### Android Gradle build excerpt'
+                echo '```text'
+                printf '%s\n' "$GRADLE_DETAIL"
+                echo '```'
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
           adb devices -l > artifacts/adb-devices.txt 2>&1 || true
           DEVICES="$(adb devices -l 2>&1 || true)"
           RUNTIME_DIAGNOSTICS="$RUNNER_TEMP/android-emulator-runtime.txt"
@@ -241,7 +273,14 @@ jobs:
             echo 'Android emulator startup log missing; prelaunch wrapper did not run.' >> "$GITHUB_STEP_SUMMARY"
           fi
           if [ ! -f artifacts/android-logcat.txt ]; then
-            timeout 30s adb logcat -d -v threadtime > artifacts/android-logcat.txt 2>&1 || true
+            timeout 30s adb logcat -d -v threadtime 2>&1 \
+              | sed -E \
+                  -e 's#oobCode=[^&[:space:]]+#oobCode=[REDACTED]#g' \
+                  -e 's#idToken=[^&[:space:]]+#idToken=[REDACTED]#g' \
+                  -e 's#refreshToken=[^&[:space:]]+#refreshToken=[REDACTED]#g' \
+                  -e 's#Inputting text:.*#Inputting text: [REDACTED]#g' \
+                  -e 's#[[:alnum:]._%+-]+@example\.test#[TEST_EMAIL]#g' \
+              | tail -n 1000 > artifacts/android-logcat.txt || true
           fi
           CRASH_SIGNATURE="$(grep -E 'hasReadColorBufferDma|mapper\\.ranchu|RegionSampling|SIGABRT' artifacts/android-logcat.txt | tail -n 5 | tr '\r\n' ' ' | cut -c1-300 || true)"
           {
@@ -316,6 +355,23 @@ jobs:
           xcrun simctl boot "$SIMULATOR_ID" || true
           xcrun simctl bootstatus "$SIMULATOR_ID" -b
           echo "udid=$SIMULATOR_ID" >> "$GITHUB_OUTPUT"
+      - name: Disable Password AutoFill in iOS Simulator (CI only)
+        shell: bash
+        run: |
+          brew tap meta/fb
+          brew trust meta/fb
+          brew install meta/fb/idb
+          SIMULATOR_ID='${{ steps.simulator.outputs.udid }}'
+          IDB_UDID="$SIMULATOR_ID" idb set AutoFillPasswords --type bool false
+          AUTOFILL_STATE="$(IDB_UDID="$SIMULATOR_ID" idb get AutoFillPasswords | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
+          case "$AUTOFILL_STATE" in
+            false|0|no) ;;
+            *)
+              echo "::error title=Simulator AutoFill setting::Expected AutoFillPasswords=false; got '$AUTOFILL_STATE'."
+              exit 1
+              ;;
+          esac
+          echo "iOS Simulator Password AutoFill: disabled (CI only)." >> "$GITHUB_STEP_SUMMARY"
       - name: Build and install Release app without launching
         shell: bash
         run: |
@@ -408,8 +464,16 @@ jobs:
           if [ -f "$RUNNER_TEMP/ios-maestro-sanitized.log" ]; then
             tail -n 1000 "$RUNNER_TEMP/ios-maestro-sanitized.log" > artifacts/ios-maestro-tail.log
           fi
-          xcrun simctl spawn booted log show --last 10m --style compact > artifacts/ios-system.log || true
-          IOS_DETAIL="$(grep -Ei 'FirebaseAuth|FIRAuth|SQLiteProvider|NSURLErrorDomain|network request failed|database-init|Error Domain=' artifacts/ios-system.log | tail -n 30 | sed -E -e 's#oobCode=[^&[:space:]]+#oobCode=[REDACTED]#g' -e 's#idToken=[^&[:space:]]+#idToken=[REDACTED]#g' -e 's#refreshToken=[^&[:space:]]+#refreshToken=[REDACTED]#g' -e 's#[[:alnum:]._%+-]+@example\.test#[TEST_EMAIL]#g' | cut -c1-500 || true)"
+          xcrun simctl spawn booted log show --last 10m --style compact 2>/dev/null \
+            | grep -Ei 'FirebaseAuth|FIRAuth|SQLiteProvider|NSURLErrorDomain|network request failed|database-init|Error Domain=' \
+            | sed -E \
+                -e 's#oobCode=[^&[:space:]]+#oobCode=[REDACTED]#g' \
+                -e 's#idToken=[^&[:space:]]+#idToken=[REDACTED]#g' \
+                -e 's#refreshToken=[^&[:space:]]+#refreshToken=[REDACTED]#g' \
+                -e 's#Inputting text:.*#Inputting text: [REDACTED]#g' \
+                -e 's#[[:alnum:]._%+-]+@example\.test#[TEST_EMAIL]#g' \
+            | tail -n 100 > artifacts/ios-system-diagnostics.log || true
+          IOS_DETAIL="$(tail -n 30 artifacts/ios-system-diagnostics.log | cut -c1-500 || true)"
           if [ -n "$IOS_DETAIL" ]; then
             {
               echo '### iOS authentication/database diagnostic excerpt'

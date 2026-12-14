@@ -74,6 +74,8 @@ La elección, necesidad, alternativa descartada, tradeoff, evidencia y fuente of
 
 **Correcciones locales pendientes de confirmar con evidencia:** el commit `c22df59` aplica clave SQLCipher por conexión y firma ad-hoc iOS. En run `49164451831` ambos APK se compilaron; los fallos Appium persisten. No se encontró causa raíz de esos fallos porque annotations son genéricas y logs/ZIP devuelven 401. Gates locales PASS; no declarar CI verde hasta validar Quality y los tres jobs móviles.
 
+**Resultado CI más reciente (run #15, `49195933147`, commit `189f91073d`):** Quality PASS. Android API36.1 completó build Release y el piloto Maestro login/vínculo/logout PASS (JUnit 1/1). Android API37 falló antes del emulador, en `assembleRelease` al resolver dependencias; API36.1 compiló el mismo commit. iOS Release build PASS; Maestro no encontró `Not Now` en el diálogo nativo `Save Password?` y después falló `legacy-password`. No demuestra paridad de la suite completa. Próximo gate aprobado: AutoFill solo en el Simulator CI, cache Gradle y logs acotados; verificar antes de portar el resto.
+
 # Guía técnica completa
 
 ## 1. Base U2 y cambios U3
@@ -365,6 +367,22 @@ Cada decisión incluye elección, necesidad U3, alternativa, motivo, costo/riesg
 - **Motivo:** evitar divulgar credenciales de prueba aunque solo sirvan contra el Emulator efímero.
 - **Costo/riesgo:** el scrubber reemplaza textos de entrada en logs y JSON; screenshots aún pueden mostrar el correo de prueba. Los artifacts del run #14 ya subidos no se modifican por este cambio.
 - **Evidencia/fuente:** `android-maestro-tail.log` de run #14 contenía texto de entrada sin redacción; no se repiten ni almacenan aquí los valores. Próximo CI debe confirmar que `Inputting text` queda como `[REDACTED]`.
+
+### U3-D-16 — AutoFill desactivado solo en Simulator CI
+
+- **Elección/necesidad:** desactivar `AutoFillPasswords` solo en el Simulator de CI para que el diálogo de guardado de credenciales no bloquee el piloto Maestro. No cambiar los campos ni la conducta de la app en dispositivos reales.
+- **Alternativa descartada:** desactivar AutoFill en la app o tocar el botón del diálogo por coordenadas.
+- **Motivo:** run #15 llegó a «Vincular cuenta local», pero Maestro no pudo interactuar con «Not Now»; el issue #3277 describe el mismo límite. El ajuste se verifica de vuelta antes de abrir la app.
+- **Costo/riesgo:** el E2E no valida AutoFill del sistema; el binario de producción y los usuarios no cambian. Meta idb es una herramienta adicional del runner; el gate debe confirmar que cierra este diálogo concreto.
+- **Evidencia/fuente:** screenshot, `commands.json` y JUnit del run `49195933147`; [Maestro #3277](https://github.com/mobile-dev-inc/Maestro/issues/3277), [Apple Password AutoFill](https://developer.apple.com/documentation/security/password-autofill), [Meta idb Simulator settings](https://github.com/meta/idb/blob/main/FBSimulatorServices/Configuration/SimulatorSetting.swift) y [instalación idb](https://fbidb.io/idb/installation/).
+
+### U3-D-17 — Cache Gradle y diagnósticos acotados
+
+- **Elección/necesidad:** cachear módulos Gradle y el wrapper; guardar un tail redactado de `assembleRelease` y un extracto filtrado del log iOS, no el log bruto de 243.6 MB.
+- **Alternativa descartada:** cambiar versiones Kotlin/Gradle o subir logs completos sin confirmar que la causa sea de configuración.
+- **Motivo:** API36.1 compiló el mismo commit; API37 falló al resolver artefactos antes del emulador. Los artefactos existen ahora; no se confirmó un HTTP/causa de red.
+- **Costo/riesgo:** cache fría no evita el primer acceso remoto; el filtro puede omitir eventos no relacionados con Auth/SQLite/red.
+- **Evidencia/fuente:** artifacts y salida del run `49195933147`; [Gradle dependency caching](https://docs.gradle.org/current/userguide/dependency_caching.html) y [GitHub-hosted runners](https://docs.github.com/actions/reference/runners/github-hosted-runners).
 
 ## Verificación y evidencia
 

@@ -1427,3 +1427,13 @@ Autorización expresa del usuario para iniciar la etapa de implementación.
 - **Estado de migración:** Maestro sigue siendo viable; Android falló por crash de la app, no por el driver. Appium permanece como fallback sin ejecutar. El siguiente CI debe probar fix Android, redacción y el caso logout iOS; run #14 no alcanzó iOS E2E.
 - **Fuentes:** [React Native 0.88 Accessibility: roles válidos y live regions](https://reactnative.dev/docs/0.88/accessibility).
 - **Siguiente paso:** commit/push selectivo y un nuevo CI Maestro. Confirmar que Android llega a `auth-logout`, que el logout iOS vuelve a `auth-email` y que artifacts no contienen valores `Inputting text`. Run #14 no valida la redacción nueva.
+
+## CHK-073 — AutoFill iOS y resolución Gradle en Maestro
+
+- **Fecha:** 2026-12-14.
+- **Run:** `49195933147`, commit `189f91073d`.
+- **Resultado:** Quality PASS; Android API36.1 build + Maestro login/vínculo/logout PASS (JUnit 1/1); Android API37 falló en `assembleRelease` antes del emulador al no resolver dependencias; iOS Release build PASS, pero el flujo falló al esperar `legacy-password`.
+- **Causa iOS:** la captura y el árbol muestran el modal de sistema `Save Password?`; Maestro marca el tap opcional `Not Now` como `WARNED: Element not found`. El login sí llegó a `Vincular cuenta local`; el `testID` está declarado en `link-legacy.tsx`. Coincide con el issue abierto Maestro #3277.
+- **Causa Android37:** no confirmada más allá de resolución Maven; API36.1 del mismo commit sí resolvió el build. No bajar versiones ni atribuirlo a la API del emulador sin más evidencia.
+- **Decisión aprobada:** gate acotado: desactivar AutoFill solo en el iOS Simulator CI con una preferencia verificada; cachear dependencias Gradle; no subir el log iOS bruto; mantener intacto el comportamiento de la app. La migración completa queda condicionada al gate verde.
+- **Fuentes:** [Apple Password AutoFill](https://developer.apple.com/documentation/security/password-autofill), [Maestro #3277](https://github.com/mobile-dev-inc/Maestro/issues/3277), [Meta idb](https://github.com/meta/idb/blob/main/FBSimulatorServices/Configuration/SimulatorSetting.swift), [Gradle dependency cache](https://docs.gradle.org/current/userguide/dependency_caching.html).

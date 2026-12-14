@@ -72,6 +72,8 @@ Cierre de entrega: todos los casos en `APROBADO` o en `NO EJECUTADO`/`BLOQUEADO`
 
 **Piloto Maestro (run #14, `49190247099`, commit `31cdd0d`):** Quality/builds PASS. Android API36.1/37.0 fallaron tras el tap de vínculo; device-logcat confirma crash RN `Invalid accessibility role value: status` al montar `RCTText`. Fix local elimina el rol inválido y usa `text`/`accessibilityLiveRegion="polite"`. iOS no llegó a Maestro: build Xcode cancelado. El run #14 tampoco valida el fix de logout iOS. Credenciales E2E aparecieron en logs; scrubber actualizado. Suite completa aún pendiente.
 
+**Resultado del run Maestro #15 (`49195933147`, commit `189f91073d`):** Quality PASS. Android API36.1: Release build y piloto login/vínculo/logout PASS (JUnit 1/1). Android API37: falló `assembleRelease` por resolución de dependencias antes de iniciar el emulador; causa HTTP exacta no confirmada. iOS: Release build PASS; el diálogo nativo `Save Password?` bloqueó Maestro y falló la aserción `legacy-password`. Ningún resultado acredita la suite completa. Gate de viabilidad: desactivar AutoFill solo en el Simulator CI, cachear Gradle y conservar diagnósticos acotados; luego decidir el port total con evidencia.
+
 ## 5. Evidencias
 
 - Ruta: `./docs/evidencias/capturas/` desde la raíz (`./evidencias/capturas/` desde `docs/`).

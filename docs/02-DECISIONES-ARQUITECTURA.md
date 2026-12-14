@@ -125,4 +125,7 @@ Las decisiones U3-D-01 a U3-D-11 fueron aprobadas en el plan U3 y se justifican 
 | U3-D-14 | Acciones GitHub first-party en runtime Node 24: checkout/setup-node/setup-java/cache v5 y upload-artifact v7.                     |
 | U3-D-15 | Redactar credenciales E2E y texto de entrada en logs/debug artifacts antes de upload; mantener evidencia no secreta.              |
 
+| U3-D-16 | AutoFill desactivado solo en el iOS Simulator CI vía preferencia global `AutoFillPasswords`; la app permanece intacta. |
+| U3-D-17 | Cache de módulos Gradle/wrapper y logs de CI filtrados/redactados; no bajar versiones por el fallo de resolución de un runner. |
+
 **Riesgos aprobados que no se deben ocultar:** LWW puede sobrescribir ediciones concurrentes; perder la clave SecureStore deja ilegible SQLCipher; fotos/GPS no se sincronizan; Email/Password depende de Firebase; CI iOS depende del runtime macOS; el build de prueba con emuladores permite HTTP y no debe publicarse como producción; el repositorio público expone todo lo versionado. Los criterios de pruebas y las fuentes están en `README.md`.
