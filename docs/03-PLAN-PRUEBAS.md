@@ -88,9 +88,11 @@ La causa inmediata es entorno/automatización: Expo Location SDK 58 documenta `m
 | Acoplamiento de datos entre flows        | Cuenta verificada nueva y `clearState` por escenario; `login-link` conserva dos tareas originales y comprueba que una tercera tarea de otro usuario no se migre.                              | Implementado; UI remota pendiente.                        |
 | Privacidad y sync remoto                 | Contrato REST del Firestore Emulator verifica solo campos permitidos por Rules y estados/tombstones esperados.                                                                                | Smoke del fixture 100/100 PASS; flows Maestro pendientes. |
 | Benchmark contaminado por GPS            | 100 documentos se crean en Firestore Emulator, se sincronizan a SQLCipher antes de medir y los tres relanzamientos ocurren en modo avión sin abrir formulario.                                | Fixture PASS; medición Android pendiente.                 |
-| Recompilación y diagnóstico costoso      | Builds separados, manifiesto/hash/SHA, reutilización de binario que excluye `e2e/` y dispatch por plataforma/escenario/API/artefacto.                                                         | Sintaxis y formato local PASS; CI pendiente.              |
+| Recompilación y diagnóstico costoso      | Builds separados, manifiesto/hash/SHA, reutilización de binario que excluye `e2e/` y dispatch por plataforma/escenario/API/artefacto.                                                         | Prettier focal de los dos YAML Maestro PASS; `format:check` FAIL en 74 archivos; CI focal pendiente.              |
 
-**Siguiente validación:** dispatch `tasks-crud-import` Android API36.1; repetir ese escenario; luego API37.0, iOS, benchmark API36.1 y dispatch final completo. Sin emulador local conectado; no lanzar Appium ni declarar PASS de UI antes de los artifacts nuevos.
+**Siguiente validación:** dispatch focal `location-allowed` con `platform=android`, `android_api=36.1`, `build_strategy=reuse` y `artifact_run_id=49386272084`. Revisar el job y sus artifacts antes de ampliar a API37/iOS; no lanzar Appium ni la matriz completa.
+
+**Precondiciones para `location-allowed` (Android):** el flujo abre Android Settings y activa `Use location` e `Improve Location Accuracy` solo si están apagados. Después aplica las coordenadas `-33.45, -70.66` con Maestro `setLocation`, antes de abrir la app y pedir el permiso. Así se separan los servicios globales del dispositivo, la precisión, el permiso de la app y la ubicación simulada. El comportamiento productivo de Expo Location no cambia; `mayShowUserSettingsDialog` conserva el valor predeterminado documentado (`true`).
 
 ## 5. Evidencias
 

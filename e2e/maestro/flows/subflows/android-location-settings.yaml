@@ -1,0 +1,39 @@
+appId: com.sebastianm69.eva2todo
+name: Ensure Android location settings for GPS scenario
+---
+- launchApp:
+    appId: com.android.settings
+- tapOn: Location
+- assertVisible:
+    text: Use location
+- runFlow:
+    when:
+      visible:
+        text: Use location
+        checked: false
+    commands:
+      - tapOn:
+          text: Use location
+          checked: false
+- assertVisible:
+    text: Use location
+    checked: true
+- takeScreenshot: location/android-location-enabled
+- tapOn: Location services
+- assertVisible: Location Accuracy
+- tapOn: Location Accuracy
+- assertVisible:
+    text: Improve Location Accuracy
+- runFlow:
+    when:
+      visible:
+        text: Improve Location Accuracy
+        checked: false
+    commands:
+      - tapOn:
+          text: Improve Location Accuracy
+          checked: false
+- assertVisible:
+    text: Improve Location Accuracy
+    checked: true
+- takeScreenshot: location/android-location-accuracy-enabled
