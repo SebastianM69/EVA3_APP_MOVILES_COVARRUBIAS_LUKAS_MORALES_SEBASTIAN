@@ -442,8 +442,19 @@ jobs:
         id: simulator
         shell: bash
         run: |
-          SIMULATOR_ID="$(xcrun simctl list devices available | grep -m1 -E 'iPhone.*\\([A-F0-9-]+\\)' | sed -E 's/.*\\(([A-F0-9-]+)\\).*/\\1/')"
-          test -n "$SIMULATOR_ID"
+          SIMULATOR_ID="$(
+            xcrun simctl list devices available --json | node -e '
+              const { devices } = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+              for (const runtime of Object.values(devices)) {
+                const phone = runtime.find(device => device.isAvailable && device.name.startsWith("iPhone"));
+                if (phone) {
+                  process.stdout.write(phone.udid);
+                  break;
+                }
+              }
+            '
+          )"
+          test -n "$SIMULATOR_ID" || { echo '::error::No available iPhone simulator found.'; exit 1; }
           xcrun simctl boot "$SIMULATOR_ID" || true
           xcrun simctl bootstatus "$SIMULATOR_ID" -b
           echo "udid=$SIMULATOR_ID" >> "$GITHUB_OUTPUT"
@@ -550,6 +561,11 @@ jobs:
           if [ ! -x "$HOME/.maestro/bin/maestro" ]; then curl -fsSL https://get.maestro.mobile.dev | bash; fi
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
           "$HOME/.maestro/bin/maestro" --version
+      - name: Enable KVM group perms
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
       - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
         with:
           api-level: '36.1'
