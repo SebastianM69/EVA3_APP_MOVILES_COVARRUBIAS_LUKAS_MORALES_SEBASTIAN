@@ -5,12 +5,12 @@ name: Resolve the specific Google Location Accuracy dialog when present
     when:
       platform: Android
       visible:
-        textRegex: For a better experience, your device will need to use Location Accuracy
+        text: For a better experience, your device will need to use Location Accuracy
     commands:
       - assertVisible: 'The following settings should be on:'
       - assertVisible: Device location
       - assertVisible:
-          textRegex: 'Location Accuracy, which provides more accurate location'
+          text: 'Location Accuracy, which provides more accurate location'
       - assertVisible: ${LOCATION_ACCURACY_ACTION}
       - takeScreenshot: location/location-accuracy-prompt
       - tapOn: ${LOCATION_ACCURACY_ACTION}

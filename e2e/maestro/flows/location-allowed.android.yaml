@@ -22,7 +22,7 @@ name: Save and sync a task with location enabled
     id: task-create-submit
 - extendedWaitUntil:
     visible:
-      textRegex: 'For a better experience, your device will need to use Location Accuracy|Cambiar Maestro GPS allowed a completada'
+      text: 'For a better experience, your device will need to use Location Accuracy|Cambiar Maestro GPS allowed a completada'
     timeout: 30000
 - runFlow:
     file: subflows/resolve-location-accuracy.yaml
@@ -33,7 +33,7 @@ name: Save and sync a task with location enabled
     timeout: 30000
 - assertVisible: Cambiar Maestro GPS allowed a completada
 - assertVisible:
-    textRegex: 'Ubicación de Maestro GPS allowed: Ubicación: -33\.45[0-9]*, -70\.66[0-9]*'
+    text: 'Ubicación de Maestro GPS allowed: Ubicación: -33\.45[0-9]*, -70\.66[0-9]*'
 - tapOn:
     id: sync-now
 - extendedWaitUntil:

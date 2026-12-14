@@ -22,7 +22,7 @@ onFlowComplete:
     id: task-create-submit
 - extendedWaitUntil:
     visible:
-      textRegex: 'For a better experience, your device will need to use Location Accuracy|Cambiar Maestro offline task a completada'
+      text: 'For a better experience, your device will need to use Location Accuracy|Cambiar Maestro offline task a completada'
     timeout: 30000
 - runFlow:
     file: subflows/resolve-location-accuracy.yaml
