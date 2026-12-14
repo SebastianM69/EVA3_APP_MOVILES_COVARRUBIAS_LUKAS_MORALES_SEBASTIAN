@@ -4,6 +4,9 @@ name: Ensure Android location settings for GPS scenario
 - launchApp:
     appId: com.android.settings
 - scrollUntilVisible:
+    element: 'Google'
+    direction: UP
+- scrollUntilVisible:
     element: 'Location'
     direction: DOWN
 - tapOn: Location
