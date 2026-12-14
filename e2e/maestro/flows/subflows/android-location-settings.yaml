@@ -12,11 +12,11 @@ name: Ensure Android location settings for GPS scenario
 - runFlow:
     when:
       visible:
-        text: Use location
+        id: 'android:id/switch_widget'
         checked: false
     commands:
       - tapOn:
-          text: Use location
+          id: 'android:id/switch_widget'
           checked: false
 - runFlow:
     when:
@@ -35,7 +35,7 @@ name: Ensure Android location settings for GPS scenario
           id: 'android:id/button1'
           text: Turn on location
 - assertVisible:
-    text: Use location
+    id: 'android:id/switch_widget'
     checked: true
 - takeScreenshot: location/android-location-enabled
 - scrollUntilVisible:
@@ -55,13 +55,13 @@ name: Ensure Android location settings for GPS scenario
 - runFlow:
     when:
       visible:
-        text: Improve Location Accuracy
+        id: 'android:id/switch_widget'
         checked: false
     commands:
       - tapOn:
-          text: Improve Location Accuracy
+          id: 'android:id/switch_widget'
           checked: false
 - assertVisible:
-    text: Improve Location Accuracy
+    id: 'android:id/switch_widget'
     checked: true
 - takeScreenshot: location/android-location-accuracy-enabled
