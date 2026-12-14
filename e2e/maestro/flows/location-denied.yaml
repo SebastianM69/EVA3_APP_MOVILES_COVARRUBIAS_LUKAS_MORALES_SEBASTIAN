@@ -2,9 +2,11 @@ appId: com.sebastianm69.eva2todo
 name: Save a task without denied location permission
 ---
 - runFlow: subflows/firebase-login.yaml
-- setPermissions:
+- launchApp:
     permissions:
       location: deny
+- assertVisible:
+    id: auth-logout
 - tapOn:
     id: task-create
 - tapOn:

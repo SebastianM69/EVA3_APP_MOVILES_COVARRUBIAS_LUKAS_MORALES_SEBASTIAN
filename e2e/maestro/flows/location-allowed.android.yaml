@@ -2,9 +2,11 @@ appId: com.sebastianm69.eva2todo
 name: Save and sync a task with location enabled
 ---
 - runFlow: subflows/firebase-login.yaml
-- setPermissions:
+- launchApp:
     permissions:
       location: allow
+- assertVisible:
+    id: auth-logout
 - tapOn:
     id: task-create
 - tapOn:
