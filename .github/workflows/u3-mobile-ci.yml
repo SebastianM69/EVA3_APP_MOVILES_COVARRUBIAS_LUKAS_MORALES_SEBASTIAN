@@ -280,8 +280,7 @@ jobs:
         github.event_name != 'workflow_dispatch' ||
         (
           inputs.platform != 'ios' &&
-          contains(fromJSON('["all","login-link","tasks-crud-import","camera-permissions","location-denied","location-allowed","offline-sync","auth"]'), inputs.scenario) &&
-          (inputs.android_api == 'all' || matrix.api-level == inputs.android_api)
+          contains(fromJSON('["all","login-link","tasks-crud-import","camera-permissions","location-denied","location-allowed","offline-sync","auth"]'), inputs.scenario)
         )
       )
     runs-on: ubuntu-22.04
@@ -293,13 +292,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - api-level: '36.1'
-            avd-name: U3_API36_1_Pixel2
-            profile: pixel_2
-          - api-level: '37.0'
-            avd-name: U3_API37_0_Pixel2
-            profile: pixel_2
+        api-level: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.android_api != 'all' && format('["{0}"]', inputs.android_api) || '["36.1","37.0"]') }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -345,8 +338,8 @@ jobs:
         with:
           api-level: ${{ matrix.api-level }}
           system-image-api-level: ${{ matrix.api-level }}
-          avd-name: ${{ matrix.avd-name }}
-          profile: ${{ matrix.profile }}
+          avd-name: ${{ matrix.api-level == '36.1' && 'U3_API36_1_Pixel2' || 'U3_API37_0_Pixel2' }}
+          profile: pixel_2
           ram-size: 2048M
           heap-size: 512M
           arch: x86_64
