@@ -52,10 +52,8 @@ name: Camera allowed preview and denied state
       - hideKeyboard
 - tapOn:
     id: task-create-submit
-- scrollUntilVisible:
-    element:
-      text: Cambiar Maestro camera denied task a completada
-    direction: DOWN
+- extendedWaitUntil:
+    visible: Cambiar Maestro camera denied task a completada
     timeout: 30000
 - assertVisible: Cambiar Maestro camera denied task a completada
 - takeScreenshot: camera/denied-task-saved-without-photo

@@ -17,10 +17,8 @@ name: Task CRUD, filters, and idempotent API import
       - hideKeyboard
 - tapOn:
     id: task-create-submit
-- scrollUntilVisible:
-    element:
-      text: Cambiar Maestro CRUD task a completada
-    direction: DOWN
+- extendedWaitUntil:
+    visible: Cambiar Maestro CRUD task a completada
     timeout: 30000
 - assertVisible: Cambiar Maestro CRUD task a completada
 - takeScreenshot: tasks/created-pending
@@ -28,20 +26,15 @@ name: Task CRUD, filters, and idempotent API import
 - extendedWaitUntil:
     visible: Cambiar Maestro CRUD task a pendiente
     timeout: 15000
-- tapOn: 'Filtrar tareas: Pendientes'
+- tapOn:
+    text: 'Filtrar tareas: Pendientes'
 - assertNotVisible: Cambiar Maestro CRUD task a pendiente
-- tapOn: 'Filtrar tareas: Completadas'
-- scrollUntilVisible:
-    element:
-      text: Cambiar Maestro CRUD task a pendiente
-    direction: DOWN
-    timeout: 30000
+- assertVisible: Cambiar Legacy E2E task a completada
+- tapOn:
+    text: 'Filtrar tareas: Completadas'
 - assertVisible: Cambiar Maestro CRUD task a pendiente
 - tapOn: 'Filtrar tareas: Todas'
-- scrollUntilVisible:
-    element:
-      text: Editar tarea Maestro CRUD task
-    direction: DOWN
+- assertVisible: Editar tarea Maestro CRUD task
 - tapOn: Editar tarea Maestro CRUD task
 - tapOn:
     text: Título
@@ -58,17 +51,12 @@ name: Task CRUD, filters, and idempotent API import
       - hideKeyboard
 - tapOn:
     id: task-edit-submit
-- scrollUntilVisible:
-    element:
-      text: Cambiar Maestro CRUD task editada a pendiente
-    direction: DOWN
+- extendedWaitUntil:
+    visible: Cambiar Maestro CRUD task editada a pendiente
     timeout: 30000
 - assertVisible: Cambiar Maestro CRUD task editada a pendiente
 - takeScreenshot: tasks/edited-completed
-- scrollUntilVisible:
-    element:
-      text: Eliminar tarea Maestro CRUD task editada
-    direction: DOWN
+- assertVisible: Eliminar tarea Maestro CRUD task editada
 - tapOn: Eliminar tarea Maestro CRUD task editada
 - assertVisible: Eliminar tarea
 - tapOn: Eliminar

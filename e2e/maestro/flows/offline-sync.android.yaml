@@ -20,10 +20,8 @@ onFlowComplete:
       - hideKeyboard
 - tapOn:
     id: task-create-submit
-- scrollUntilVisible:
-    element:
-      text: Cambiar Maestro offline task a completada
-    direction: DOWN
+- extendedWaitUntil:
+    visible: Cambiar Maestro offline task a completada
     timeout: 30000
 - assertVisible: Cambiar Maestro offline task a completada
 - extendedWaitUntil:
@@ -37,10 +35,8 @@ onFlowComplete:
 - extendedWaitUntil:
     visible: Sincronizado
     timeout: 60000
-- scrollUntilVisible:
-    element:
-      text: Cambiar Maestro offline task a completada
-    direction: DOWN
+- extendedWaitUntil:
+    visible: Cambiar Maestro offline task a completada
     timeout: 30000
 - assertVisible: Cambiar Maestro offline task a completada
 - takeScreenshot: offline/reconnected-and-synced

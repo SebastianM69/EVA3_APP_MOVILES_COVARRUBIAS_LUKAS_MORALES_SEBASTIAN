@@ -44,10 +44,8 @@ name: Save a task without denied location permission
       visible: Abrir ajustes
     commands:
       - tapOn: Cancelar
-- scrollUntilVisible:
-    element:
-      text: 'Ubicación de Maestro GPS denied: Sin ubicación registrada'
-    direction: DOWN
+- extendedWaitUntil:
+    visible: 'Ubicación de Maestro GPS denied: Sin ubicación registrada'
     timeout: 30000
 - assertVisible: 'Ubicación de Maestro GPS denied: Sin ubicación registrada'
 - takeScreenshot: location/task-saved-without-location
