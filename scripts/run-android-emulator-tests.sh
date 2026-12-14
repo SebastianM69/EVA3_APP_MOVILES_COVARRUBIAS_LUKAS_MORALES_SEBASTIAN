@@ -13,6 +13,7 @@ redact_auth_log() {
     -e 's#oobCode=[^&[:space:]]+#oobCode=[REDACTED]#g' \
     -e 's#idToken=[^&[:space:]]+#idToken=[REDACTED]#g' \
     -e 's#refreshToken=[^&[:space:]]+#refreshToken=[REDACTED]#g' \
+    -e 's#Inputting text:.*#Inputting text: [REDACTED]#g' \
     -e 's#[[:alnum:]._%+-]+@example\.test#[TEST_EMAIL]#g' \
     "$1"
 }

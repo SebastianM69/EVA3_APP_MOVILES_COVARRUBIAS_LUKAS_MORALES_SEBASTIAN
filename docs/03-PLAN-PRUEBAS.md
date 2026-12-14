@@ -70,7 +70,7 @@ Cierre de entrega: todos los casos en `APROBADO` o en `NO EJECUTADO`/`BLOQUEADO`
 
 **Último CI Appium (run `49164451831`, commit `c22df59`):** Quality y builds Android/iOS PASS; las suites WDIO/Appium fallaron; causa raíz no confirmada. Appium queda pausado. El piloto Maestro aún no tiene resultado CI.
 
-**Piloto Maestro (run #13, `49183046594`, commit `78f87b7`):** Quality/builds PASS. Android API36.1/37.0 fallaron al tocar `auth-link-submit` con teclado abierto; iOS ejecutó login/vínculo y logout, pero el observer devolvió pantalla legacy y falló la expectativa anónima. Arreglo local: `hideKeyboard` en Maestro y guard de revisión para ignorar resoluciones Auth/SQLite atrasadas, con regresión focal 5/5. La causa iOS queda pendiente de confirmación CI. Registro/reset, CRUD, filtros, import, permisos, aislamiento, offline/sync y rendimiento siguen sin portar.
+**Piloto Maestro (run #14, `49190247099`, commit `31cdd0d`):** Quality/builds PASS. Android API36.1/37.0 fallaron tras el tap de vínculo; device-logcat confirma crash RN `Invalid accessibility role value: status` al montar `RCTText`. Fix local elimina el rol inválido y usa `text`/`accessibilityLiveRegion="polite"`. iOS no llegó a Maestro: build Xcode cancelado. El run #14 tampoco valida el fix de logout iOS. Credenciales E2E aparecieron en logs; scrubber actualizado. Suite completa aún pendiente.
 
 ## 5. Evidencias
 

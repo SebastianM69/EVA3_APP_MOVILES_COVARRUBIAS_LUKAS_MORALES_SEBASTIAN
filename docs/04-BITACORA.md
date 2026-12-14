@@ -1414,3 +1414,16 @@ Autorización expresa del usuario para iniciar la etapa de implementación.
 - **Verificación local:** `auth-context.test.tsx` 5/5; `npm run typecheck`, `npm run lint`, `npm run format:check`, `npx expo install --check`, `node --check scripts/run-maestro-pilot.mjs` y `bash -n scripts/run-android-emulator-tests.sh` PASS.
 - **Pendiente:** push selectivo de los fixes y un CI Maestro; el run #13 no incluye estos cambios. La suite E2E completa no está portada.
 - **Fuentes:** [Maestro hideKeyboard](https://docs.maestro.dev/reference/commands-available/hidekeyboard), [Firebase Auth `onAuthStateChanged`](https://firebase.google.com/docs/reference/js/auth#onauthstatechanged), [React `useRef`](https://react.dev/reference/react/useRef) y [Expo SQLite](https://docs.expo.dev/versions/v58.0.0/sdk/sqlite/).
+
+## CHK-072 — Crash por accessibilityRole inválido; logs E2E expusieron valores de prueba
+
+- **Fecha:** 2026-12-14.
+- **Run:** `49190247099`, #14, commit `31cdd0d`. Artifacts Android API36.1/37.0 tienen JUnit a `01:37:22Z` y `01:31:44Z`, dentro de la ventana del run. iOS `Build and install Release app` fue cancelado antes de Maestro.
+- **Acciones CI:** las versiones Node 24 (`checkout@v5`, `setup-node@v5`, `setup-java@v5`, `cache@v5`, `upload-artifact@v7`) se ejecutaron correctamente; Quality y builds Android PASS. La cancelación iOS ocurrió en xcodebuild, antes de Maestro.
+- **Causa Android confirmada:** ambos `crash-report.txt` reportan `JSApplicationIllegalArgumentException` al actualizar `accessibilityRole` de `RCTText`, con `Invalid accessibility role value: status`. La captura muestra el launcher después del crash. `src/app/index.tsx` usaba `status` en `sync-status` y `task-import-status`; el rol no existe en la lista de RN 0.88.
+- **Corrección local:** reemplazar `status` por `text` y `accessibilityLiveRegion="polite"` en ambos textos. `hideKeyboard` funcionó; el log confirma `auth-link-submit` completado antes del crash.
+- **Verificaciones locales PASS:** `auth-context.test.tsx` 5/5, `npm run typecheck`, `npm run lint`, `npm run format:check`, `npx expo install --check`, `node --check scripts/run-maestro-pilot.mjs` y `bash -n scripts/run-android-emulator-tests.sh`.
+- **Privacidad:** `maestro.log`/`android-maestro-tail.log` incluyen valores generados de Auth Emulator bajo `Inputting text`. Son credenciales temporales de emulador, no producción; no se repiten aquí. El scrubber actualiza runner, debug artifacts y summaries para futuras subidas. Los artifacts #14 existentes no se borraron.
+- **Estado de migración:** Maestro sigue siendo viable; Android falló por crash de la app, no por el driver. Appium permanece como fallback sin ejecutar. El siguiente CI debe probar fix Android, redacción y el caso logout iOS; run #14 no alcanzó iOS E2E.
+- **Fuentes:** [React Native 0.88 Accessibility: roles válidos y live regions](https://reactnative.dev/docs/0.88/accessibility).
+- **Siguiente paso:** commit/push selectivo y un nuevo CI Maestro. Confirmar que Android llega a `auth-logout`, que el logout iOS vuelve a `auth-email` y que artifacts no contienen valores `Inputting text`. Run #14 no valida la redacción nueva.

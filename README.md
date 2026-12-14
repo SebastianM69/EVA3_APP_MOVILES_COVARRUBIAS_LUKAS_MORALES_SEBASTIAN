@@ -70,7 +70,7 @@ La elección, necesidad, alternativa descartada, tradeoff, evidencia y fuente of
 
 **CI:** run `49164451831` (`c22df59`): Quality PASS; Android API36.1/37.0 Release builds PASS, pero Appium falla con `La app no llegó a una pantalla de sesión reconocible`; iOS Release build/install PASS, pero WDIO falla esperando `auth-logout` (0 specs completados). El arreglo de firma y PRAGMA ya está en el binario, pero la suite aún no está verde. Artifacts Android/iOS están subidos; acceso directo a logs/ZIP responde 401 y no están en Descargas. Las causas de estos fallos post-fix siguen sin confirmar.
 
-**Piloto Maestro (run #13, `49183046594`, commit `78f87b7`):** Quality y builds nativos PASS; Android API36.1/37.0 fallaron porque el teclado cubre `auth-link-submit`; iOS completó login/vínculo y tap de logout, pero quedó en sesión local legacy y falló la expectativa `auth-email`. La evidencia confirma teclado en Android; en iOS el código de logout y el observer local tienen una carrera plausible, ahora cubierta por regresión unitaria. Fixes locales: `hideKeyboard` antes del submit y revisión de generaciones para descartar callbacks Auth obsoletos. Test focal `auth-context.test.tsx` 5/5; typecheck/lint/format/Expo install-check y sintaxis pasan. Sin AVD local ni ejecución E2E local. No Appium; suite completa pendiente.
+**Piloto Maestro (run #14, `49190247099`, commit `31cdd0d`):** Quality y builds PASS; Android API36.1/37.0 fallaron tras el vínculo. El crash report confirma `Invalid accessibility role value: status` al montar `RCTText`; `src/app/index.tsx` tiene roles inválidos en `sync-status` y `task-import-status`. El launcher aparece en las capturas. iOS fue cancelado durante el build Xcode, sin E2E. Fix local: roles `text` + `accessibilityLiveRegion="polite"`. Los artifacts también contienen valores de entrada E2E en claro; se sanitizan antes de futuras subidas. No Appium; suite completa pendiente.
 
 **Correcciones locales pendientes de confirmar con evidencia:** el commit `c22df59` aplica clave SQLCipher por conexión y firma ad-hoc iOS. En run `49164451831` ambos APK se compilaron; los fallos Appium persisten. No se encontró causa raíz de esos fallos porque annotations son genéricas y logs/ZIP devuelven 401. Gates locales PASS; no declarar CI verde hasta validar Quality y los tres jobs móviles.
 
@@ -340,7 +340,7 @@ Cada decisión incluye elección, necesidad U3, alternativa, motivo, costo/riesg
 - **Alternativa descartada:** seguir invirtiendo en depurar la suite Appium después de varios runs móviles fallidos.
 - **Motivo:** evaluar un runner UI distinto con selectores accesibles y comandos multiplataforma, antes de decidir una migración total.
 - **Costo/riesgo:** el piloto solo cubre login/vínculo legacy; registro/verificación/reset, CRUD, filtros, importación, permisos, offline/sync y rendimiento aún no tienen paridad Maestro.
-- **Evidencia/fuente:** run #13 `49183046594`: link Maestro completado en iOS; Android alcanzó la pantalla legacy y expuso el teclado que oculta el botón. Logout iOS queda bajo prueba de regresión; ver CHK-071. La suite completa sigue pendiente. [Maestro hideKeyboard](https://docs.maestro.dev/reference/commands-available/hidekeyboard), [React useRef](https://react.dev/reference/react/useRef) y [Firebase Auth observer](https://firebase.google.com/docs/reference/js/auth#onauthstatechanged).
+- **Evidencia/fuente:** run #14 `49190247099` crashó Android por rol de accesibilidad inválido en RN 0.88.2; iOS no ejecutó Maestro. Ver CHK-072. [React Native 0.88 Accessibility](https://reactnative.dev/docs/0.88/accessibility).
 
 ### U3-D-13 — Tráfico HTTP solo en builds con Firebase Emulator
 
@@ -356,7 +356,15 @@ Cada decisión incluye elección, necesidad U3, alternativa, motivo, costo/riesg
 - **Alternativa descartada:** conservar las versiones `v4` y ejecutar sus acciones Node 20 forzadas a Node 24.
 - **Motivo:** GitHub retiró Node 20 de los runners el 2026-09-23; actualizar elimina las advertencias de runtime y evita depender del modo de compatibilidad.
 - **Costo/riesgo:** checkout/setup-node/cache `v5` requieren runner `2.327.1` o superior; los jobs usan runners alojados por GitHub. `setup-node` desactiva el cache automático por package manager para conservar el comportamiento explícito `cache: npm`.
-- **Evidencia/fuente:** warning reportado por el usuario; manifests oficiales fijan `runs.using: node24`; siguiente CI aún pendiente. [Retiro oficial Node 20](https://github.blog/changelog/2026-09-23-node-20-is-no-longer-available-in-github-actions), [checkout v5](https://github.com/actions/checkout/releases/tag/v5.0.0), [setup-node v5](https://github.com/actions/setup-node/releases/tag/v5.0.0), [cache v5](https://github.com/actions/cache/releases/tag/v5.0.0), [setup-java v5 manifest](https://raw.githubusercontent.com/actions/setup-java/v5/action.yml) y [upload-artifact v7 manifest](https://raw.githubusercontent.com/actions/upload-artifact/v7/action.yml).
+- **Evidencia/fuente:** run #14 usó las acciones actualizadas y los pasos setup/cache/upload-artifact PASS; los fallos móviles son independientes del runtime de acciones. Manifests oficiales fijan `runs.using: node24`. [Retiro oficial Node 20](https://github.blog/changelog/2026-09-23-node-20-is-no-longer-available-in-github-actions), [checkout v5](https://github.com/actions/checkout/releases/tag/v5.0.0), [setup-node v5](https://github.com/actions/setup-node/releases/tag/v5.0.0), [cache v5](https://github.com/actions/cache/releases/tag/v5.0.0), [setup-java v5 manifest](https://raw.githubusercontent.com/actions/setup-java/v5/action.yml) y [upload-artifact v7 manifest](https://raw.githubusercontent.com/actions/upload-artifact/v7/action.yml).
+
+### U3-D-15 — Sanitización de artifacts E2E
+
+- **Elección/necesidad:** redactar valores de `Inputting text` y credenciales generadas antes de escribir logs/debug artifacts a `e2e/artifacts` y subirlos.
+- **Alternativa descartada:** subir logs Maestro sin scrubber; run #14 mostró claves efímeras del Auth Emulator en texto claro.
+- **Motivo:** evitar divulgar credenciales de prueba aunque solo sirvan contra el Emulator efímero.
+- **Costo/riesgo:** el scrubber reemplaza textos de entrada en logs y JSON; screenshots aún pueden mostrar el correo de prueba. Los artifacts del run #14 ya subidos no se modifican por este cambio.
+- **Evidencia/fuente:** `android-maestro-tail.log` de run #14 contenía texto de entrada sin redacción; no se repiten ni almacenan aquí los valores. Próximo CI debe confirmar que `Inputting text` queda como `[REDACTED]`.
 
 ## Verificación y evidencia
 

@@ -127,7 +127,8 @@ export default function TasksScreen() {
         />
         {importStatus === 'success' ? (
           <Text
-            accessibilityRole="status"
+            accessibilityRole="text"
+            accessibilityLiveRegion="polite"
             testID="task-import-status"
             style={styles.importText}
           >
@@ -150,7 +151,8 @@ export default function TasksScreen() {
       {status === 'authenticated' && usuario?.emailVerified ? (
         <View style={styles.syncNotice}>
           <Text
-            accessibilityRole="status"
+            accessibilityRole="text"
+            accessibilityLiveRegion="polite"
             testID="sync-status"
             style={styles.syncText}
           >

@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
-import { mkdir } from 'node:fs/promises';
-import { dirname, join, resolve } from 'node:path';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import {
@@ -14,11 +14,45 @@ const FLOW = join(ROOT, 'e2e', 'maestro', 'login-link.yaml');
 const PLATFORM = process.argv[2];
 
 function redact(text, secrets) {
-  return secrets.reduce(
+  const sanitized = secrets.reduce(
     (result, secret) =>
       secret ? result.split(secret).join('[REDACTED]') : result,
     text,
   );
+  return sanitized.replace(
+    /Inputting text:.*$/gm,
+    'Inputting text: [REDACTED]',
+  );
+}
+
+const TEXT_ARTIFACT_EXTENSIONS = new Set([
+  '.json',
+  '.log',
+  '.txt',
+  '.xml',
+  '.yaml',
+  '.yml',
+]);
+
+async function redactArtifactTree(directory, secrets) {
+  const entries = await readdir(directory, { withFileTypes: true });
+  for (const entry of entries) {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) {
+      await redactArtifactTree(path, secrets);
+      continue;
+    }
+    if (!TEXT_ARTIFACT_EXTENSIONS.has(extname(entry.name).toLowerCase())) {
+      continue;
+    }
+    const original = await readFile(path, 'utf8');
+    const sanitized = redact(original, secrets);
+    if (secrets.some((secret) => secret && sanitized.includes(secret))) {
+      await writeFile(path, '[REDACTED: sensitive artifact omitted]\n', 'utf8');
+    } else if (sanitized !== original) {
+      await writeFile(path, sanitized, 'utf8');
+    }
+  }
 }
 
 function run(command, args, options = {}) {
@@ -130,6 +164,7 @@ async function main() {
     const result = run('maestro', args, {
       env: maestroEnvironment(credentials),
     });
+    await redactArtifactTree(artifacts, secrets);
     try {
       requireSuccess(result, 'Maestro', secrets);
     } catch (error) {
