@@ -1384,8 +1384,22 @@ Autorización expresa del usuario para iniciar la etapa de implementación.
 - **Fecha:** 2026-12-13.
 - **Run observado:** `49178098888`, commit `708ef968` en `main`. El usuario reportó warnings de `actions/cache@v4`, `actions/checkout@v4` y `actions/setup-node@v4` ejecutados forzadamente con Node 24. El warning no equivale por sí solo a fallo de pruebas.
 - **Fuente:** GitHub retiró Node 20 de runners el 2026-09-23 y dirige las acciones JavaScript a Node 24: [changelog oficial](https://github.blog/changelog/2026-09-23-node-20-is-no-longer-available-in-github-actions/).
-- **Corrección local pendiente de push:** `checkout@v5`, `setup-node@v5`, `setup-java@v5`, `cache@v5` y `upload-artifact@v7`; todos declaran `node24`. `setup-node` fija `package-manager-cache: false` y conserva `cache: npm` explícito. El Android Emulator Runner fijado por SHA ya declara Node 24.
+- **Corrección:** commit `9156b636` actualiza `checkout@v5`, `setup-node@v5`, `setup-java@v5`, `cache@v5` y `upload-artifact@v7`; todos declaran `node24`. `setup-node` fija `package-manager-cache: false` y conserva `cache: npm` explícito. El Android Emulator Runner fijado por SHA ya declara Node 24. Run #12 no contiene este cambio.
 - **Fuentes de compatibilidad:** [checkout v5](https://github.com/actions/checkout/releases/tag/v5.0.0), [setup-node v5](https://github.com/actions/setup-node/releases/tag/v5.0.0), [cache v5](https://github.com/actions/cache/releases/tag/v5.0.0), [setup-java v5](https://raw.githubusercontent.com/actions/setup-java/v5/action.yml), [upload-artifact v7](https://raw.githubusercontent.com/actions/upload-artifact/v7/action.yml) y [Android Emulator Runner action metadata](https://raw.githubusercontent.com/ReactiveCircus/android-emulator-runner/a421e43855164a8197daf9d8d40fe71c6996bb0d/action.yml).
 - **Verificaciones locales PASS:** `npm run typecheck`, `npm run lint`, `npm run format:check`, `npx expo install --check`, `node --check scripts/run-maestro-pilot.mjs` y `bash -n scripts/run-android-emulator-tests.sh`.
-- **Límite:** el run `49178098888` se inició desde `708ef968`, antes de este cambio local; no valida las nuevas versiones. Esperar que termine para evitar cancelarlo por `cancel-in-progress`.
-- **Siguiente paso:** commit/push selectivo de los cambios Node 24 y revisar el siguiente CI Maestro. No ejecutar Appium.
+- **Resultado:** el run `49178098888` terminó `failure`: Quality PASS; Android API36.1/37.0 e iOS fallaron al esperar `id: legacy-password`. Los cambios Node 24 no estaban en el commit ejecutado.
+- **Siguiente paso:** corregir el flujo y mejorar los diagnósticos; empujar el cambio Node 24 junto con la corrección. No ejecutar Appium.
+
+## CHK-070 — Maestro no alcanza el estado de vínculo
+
+- **Fecha:** 2026-12-13.
+- **Run:** `49178098888`, commit `708ef968`, workflow run #12.
+- **Resultado:** Quality/Jest/Rules PASS. Android API 36.1/37.0 e iOS fallaron en `Login, link legacy profile, and logout`; Maestro reporta `Assertion is false: id: legacy-password is visible`. El test llegó al paso de vínculo, pero no confirma si el Firebase login falló o si faltaba el perfil legacy local.
+- **Accesibilidad de evidencia:** artifacts `android-api-36.1-evidence` (ID `16704715644`), `android-api-37.0-evidence` (ID `16703069845`) e `ios-simulator-evidence` (ID `16704695751`) existen. Descargas anónimas devolvieron HTTP 401; los endpoints de logs de job, HTTP 403. No se usaron credenciales.
+- **Causa raíz:** `NO CONFIRMADA`. El código muestra que el estado de vínculo requiere un perfil local con correo coincidente y `firebaseUid === null`; si no se encuentra, login puede continuar como cuenta remota normal. Sin los logs/screenshot no se puede distinguir eso de un error de autenticación.
+- **Corrección del flow:** sustituir el bloque multilinea `evalScript` por interpolación directa `${MAESTRO_E2E_EMAIL}`, `${MAESTRO_E2E_FIREBASE_PASSWORD}` y `${MAESTRO_E2E_LEGACY_PASSWORD}`; la guía oficial documenta parámetros `-e` y variables `MAESTRO_` en el flow. Se añadieron extractos sanitizados de logs React Native/SQLite/Auth/red al resumen del próximo CI para no depender de artifacts privados.
+- **Corrección Node 24:** commit `9156b636` actualiza las acciones first-party, pero no estaba en el run #12. El siguiente CI deberá validar este runtime junto con la corrección del flow.
+- **Verificaciones locales:** `npm run typecheck`, `npm run lint`, `npm run format:check`, `npx expo install --check`, `node --check scripts/run-maestro-pilot.mjs` y `bash -n scripts/run-android-emulator-tests.sh` PASS.
+- **Límites:** no hay AVD local; no se ejecutó Maestro UI fuera de CI. No se ejecutó Appium.
+- **Fuentes:** [Maestro parameters/constants](https://docs.maestro.dev/maestro-flows/flow-control-and-logic/parameters-and-constants), [Maestro evalScript](https://docs.maestro.dev/reference/commands-available/evalscript), [Firebase Auth Emulator Android host](https://firebase.google.com/docs/emulator-suite/connect_auth).
+- **Siguiente paso:** push selectivo del flow, diagnósticos y runtime Node 24; ejecutar un CI Maestro y confirmar el estado de vínculo con los nuevos logs. No ejecutar Appium.

@@ -1,10 +1,6 @@
 appId: com.sebastianm69.eva2todo
 name: Login, link legacy profile, and logout
 ---
-- evalScript: |
-    output.email = MAESTRO_E2E_EMAIL
-    output.firebasePassword = MAESTRO_E2E_FIREBASE_PASSWORD
-    output.legacyPassword = MAESTRO_E2E_LEGACY_PASSWORD
 - launchApp
 - extendedWaitUntil:
     visible:
@@ -12,10 +8,10 @@ name: Login, link legacy profile, and logout
     timeout: 30000
 - tapOn:
     id: auth-email
-- inputText: ${output.email}
+- inputText: ${MAESTRO_E2E_EMAIL}
 - tapOn:
     id: auth-password
-- inputText: ${output.firebasePassword}
+- inputText: ${MAESTRO_E2E_FIREBASE_PASSWORD}
 - tapOn:
     id: auth-login-submit
 - runFlow:
@@ -31,7 +27,7 @@ name: Login, link legacy profile, and logout
     timeout: 30000
 - tapOn:
     id: legacy-password
-- inputText: ${output.legacyPassword}
+- inputText: ${MAESTRO_E2E_LEGACY_PASSWORD}
 - tapOn:
     id: auth-link-submit
 - runFlow:

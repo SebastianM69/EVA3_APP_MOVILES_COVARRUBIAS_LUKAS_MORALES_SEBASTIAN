@@ -408,6 +408,15 @@ jobs:
             tail -n 1000 "$RUNNER_TEMP/ios-maestro-sanitized.log" > artifacts/ios-maestro-tail.log
           fi
           xcrun simctl spawn booted log show --last 10m --style compact > artifacts/ios-system.log || true
+          IOS_DETAIL="$(grep -Ei 'FirebaseAuth|FIRAuth|SQLiteProvider|NSURLErrorDomain|network request failed|database-init|Error Domain=' artifacts/ios-system.log | tail -n 30 | sed -E -e 's#oobCode=[^&[:space:]]+#oobCode=[REDACTED]#g' -e 's#idToken=[^&[:space:]]+#idToken=[REDACTED]#g' -e 's#refreshToken=[^&[:space:]]+#refreshToken=[REDACTED]#g' -e 's#[[:alnum:]._%+-]+@example\.test#[TEST_EMAIL]#g' | cut -c1-500 || true)"
+          if [ -n "$IOS_DETAIL" ]; then
+            {
+              echo '### iOS authentication/database diagnostic excerpt'
+              echo '```text'
+              printf '%s\n' "$IOS_DETAIL"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
       - uses: actions/upload-artifact@v7
         if: always()
         with:

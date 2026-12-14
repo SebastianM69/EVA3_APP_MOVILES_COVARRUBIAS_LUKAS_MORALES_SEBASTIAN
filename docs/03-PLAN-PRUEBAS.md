@@ -70,7 +70,7 @@ Cierre de entrega: todos los casos en `APROBADO` o en `NO EJECUTADO`/`BLOQUEADO`
 
 **Último CI Appium (run `49164451831`, commit `c22df59`):** Quality y builds Android/iOS PASS; las suites WDIO/Appium fallaron; causa raíz no confirmada. Appium queda pausado. El piloto Maestro aún no tiene resultado CI.
 
-**Piloto Maestro (2026-12-13):** workflow preparado para login/vínculo en Android API36.1/37.0 e iOS. `npm run typecheck`, `npm run lint`, `npm run format:check`, `node --check scripts/run-maestro-pilot.mjs`, `bash -n scripts/run-android-emulator-tests.sh`, Expo config con emuladores true/false, prebuild y `:app:processReleaseMainManifest` pasan; CLI `2.13.0` instalada. No hay AVD local ni ejecución E2E Maestro aún. Android cleartext es una causa candidata, no confirmada end-to-end. CRUD/import/permisos/offline/sync/registro/reset y rendimiento siguen sin portar a Maestro; no declarar cobertura completa ni CI verde.
+**Piloto Maestro (run `49178098888`, commit `708ef968`):** Quality PASS; Android API36.1/37.0 e iOS fallaron en la espera de `id: legacy-password`. Logs de job HTTP 403 y artifacts HTTP 401 impiden confirmar si falló Firebase login o la detección del perfil legacy. Corrección local: usar parámetros `MAESTRO_E2E_*` directamente según docs oficiales y adjuntar extractos sanitizados de logs SQLite/Auth/red al próximo resumen CI. El commit Node 24 `9156b636` es posterior al run #12; el siguiente CI deberá validarlo. CRUD/import/permisos/offline/sync/registro/reset y rendimiento siguen pendientes de portar y validar; no afirmar suite completa.
 
 ## 5. Evidencias
 

@@ -49,6 +49,16 @@ capture_android_js_logcat() {
       } >> "$step_summary"
       echo "::error title=Android database initialization::$startup_detail"
     fi
+    local app_detail
+    app_detail="$(grep -Ei 'ReactNativeJS|Firebase|auth/|SQLite|network|CLEARTEXT|cleartext|database-init|Exception|Error' artifacts/android-js-logcat.txt | tail -n 30 | cut -c1-500 || true)"
+    if [ -n "$app_detail" ]; then
+      {
+        echo '### Android React Native diagnostic excerpt'
+        echo '```text'
+        printf '%s\n' "$app_detail"
+        echo '```'
+      } >> "$step_summary"
+    fi
   fi
 }
 trap capture_android_js_logcat EXIT
