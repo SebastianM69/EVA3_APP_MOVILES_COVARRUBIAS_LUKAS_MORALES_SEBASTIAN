@@ -20,12 +20,13 @@ name: Task CRUD, filters, and idempotent API import
     id: task-create-submit
 - extendedWaitUntil:
     visible:
-      text: 'For a better experience, your device will need to use Location Accuracy|Cambiar Maestro CRUD task a completada'
+      text: '[\s\S]*For a better experience,\s+your device\s+will need to use Location Accuracy\s*[\s\S]*|[\s\S]*Cambiar Maestro CRUD task a completada[\s\S]*'
     timeout: 30000
 - runFlow:
     file: subflows/resolve-location-accuracy.yaml
     env:
       LOCATION_ACCURACY_ACTION: No thanks
+      LOCATION_ACCURACY_BUTTON_ID: 'android:id/button2'
 - extendedWaitUntil:
     visible: Cambiar Maestro CRUD task a completada
     timeout: 30000

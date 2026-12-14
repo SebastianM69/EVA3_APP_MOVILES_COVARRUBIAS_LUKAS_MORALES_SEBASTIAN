@@ -22,12 +22,13 @@ name: Save and sync a task with location enabled
     id: task-create-submit
 - extendedWaitUntil:
     visible:
-      text: 'For a better experience, your device will need to use Location Accuracy|Cambiar Maestro GPS allowed a completada'
+      text: '[\s\S]*For a better experience,\s+your device\s+will need to use Location Accuracy\s*[\s\S]*|[\s\S]*Cambiar Maestro GPS allowed a completada[\s\S]*'
     timeout: 30000
 - runFlow:
     file: subflows/resolve-location-accuracy.yaml
     env:
       LOCATION_ACCURACY_ACTION: Turn on
+      LOCATION_ACCURACY_BUTTON_ID: 'android:id/button1'
 - extendedWaitUntil:
     visible: Cambiar Maestro GPS allowed a completada
     timeout: 30000

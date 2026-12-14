@@ -5,12 +5,21 @@ name: Resolve the specific Google Location Accuracy dialog when present
     when:
       platform: Android
       visible:
-        text: For a better experience, your device will need to use Location Accuracy
+        id: 'com.google.android.gms:id/message'
+        text: '[\s\S]*For a better experience,\s+your device\s+will need to use Location Accuracy\s*[\s\S]*'
     commands:
       - assertVisible: 'The following settings should be on:'
       - assertVisible: Device location
       - assertVisible:
-          text: 'Location Accuracy, which provides more accurate location'
-      - assertVisible: ${LOCATION_ACCURACY_ACTION}
+          id: 'com.google.android.gms:id/message'
+          text: '[\s\S]*For a better experience,\s+your device\s+will need to use Location Accuracy\s*[\s\S]*'
+      - assertVisible:
+          id: 'com.google.android.gms:id/text'
+          text: '[\s\S]*Location Accuracy,\s+which provides more accurate location[\s\S]*'
+      - assertVisible:
+          id: ${LOCATION_ACCURACY_BUTTON_ID}
+          text: ${LOCATION_ACCURACY_ACTION}
       - takeScreenshot: location/location-accuracy-prompt
-      - tapOn: ${LOCATION_ACCURACY_ACTION}
+      - tapOn:
+          id: ${LOCATION_ACCURACY_BUTTON_ID}
+          text: ${LOCATION_ACCURACY_ACTION}
