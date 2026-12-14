@@ -3,6 +3,9 @@ name: Ensure Android location settings for GPS scenario
 ---
 - launchApp:
     appId: com.android.settings
+- scrollUntilVisible:
+    element: 'Location'
+    direction: DOWN
 - tapOn: Location
 - assertVisible:
     text: Use location
@@ -19,9 +22,18 @@ name: Ensure Android location settings for GPS scenario
     text: Use location
     checked: true
 - takeScreenshot: location/android-location-enabled
+- scrollUntilVisible:
+    element: 'Location services'
+    direction: DOWN
 - tapOn: Location services
+- scrollUntilVisible:
+    element: 'Location Accuracy'
+    direction: DOWN
 - assertVisible: Location Accuracy
 - tapOn: Location Accuracy
+- scrollUntilVisible:
+    element: 'Improve Location Accuracy'
+    direction: DOWN
 - assertVisible:
     text: Improve Location Accuracy
 - runFlow:
