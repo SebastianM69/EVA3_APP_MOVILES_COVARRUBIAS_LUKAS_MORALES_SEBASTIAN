@@ -1,16 +1,18 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { connect } from 'node:net';
-import { basename, dirname, extname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import {
-  mkdir,
-  readdir,
-  readFile,
-  rm,
-  unlink,
-  writeFile,
-} from 'node:fs/promises';
+  basename,
+  dirname,
+  extname,
+  isAbsolute,
+  join,
+  relative,
+  resolve,
+} from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import { performance } from 'node:perf_hooks';
 
 import {
   aplicarCodigoOob,
@@ -21,6 +23,10 @@ import {
   obtenerCodigoOob,
 } from '../e2e/auth-emulator.mjs';
 import {
+  assertRemoteTaskContract,
+  seedPerformanceTasks,
+} from '../e2e/firestore-emulator-fixture.mjs';
+import {
   cleanupLegacyAppium,
   prepareLegacyAppium,
 } from '../e2e/prepare-legacy-appium.mjs';
@@ -29,9 +35,22 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const APP_ID = 'com.sebastianm69.eva2todo';
 const AUTH_TIMEOUT_MS = 10_000;
 const PLATFORM = process.argv[2];
-const RUN_MODE = process.argv[3] ?? 'suite';
+const REQUESTED_SCENARIO =
+  process.argv[3] ?? process.env.MAESTRO_SCENARIO ?? 'all';
+const SCENARIO = REQUESTED_SCENARIO === 'suite' ? 'all' : REQUESTED_SCENARIO;
 const FLOW_ROOT = join(ROOT, 'e2e', 'maestro');
-const ARTIFACT_ROOT = join(ROOT, 'e2e', 'artifacts', 'maestro');
+const RUN_ID = process.env.GITHUB_RUN_ID
+  ? `${process.env.GITHUB_RUN_ID}-attempt-${process.env.GITHUB_RUN_ATTEMPT ?? '1'}`
+  : `local-${Date.now()}-${randomUUID()}`;
+const ARTIFACT_ROOT = join(
+  ROOT,
+  'e2e',
+  'artifacts',
+  'maestro',
+  RUN_ID,
+  PLATFORM ?? 'unknown',
+  SCENARIO,
+);
 const TEXT_ARTIFACT_EXTENSIONS = new Set([
   '.json',
   '.log',
@@ -40,18 +59,100 @@ const TEXT_ARTIFACT_EXTENSIONS = new Set([
   '.yaml',
   '.yml',
 ]);
+const VALID_SCENARIOS = new Set([
+  'all',
+  'login-link',
+  'tasks-crud-import',
+  'camera-permissions',
+  'location-denied',
+  'location-allowed',
+  'offline-sync',
+  'auth',
+  'performance',
+]);
+const ANDROID_ONLY_SCENARIOS = new Set([
+  'location-allowed',
+  'offline-sync',
+  'performance',
+]);
 const SECRETS = [];
+const FLOW_RESULTS = [];
+const SCENARIO_RESULTS = [];
+const RUN_ERRORS = [];
+const STARTED_AT = new Date().toISOString();
+const RUN_STARTED = performance.now();
+
+const FRESH_FLOW_SCENARIOS = {
+  'tasks-crud-import': {
+    flow: 'flows/tasks-crud-import.yaml',
+    contract: {
+      expectedCount: 11,
+      expectedDeletedCount: 1,
+      expectedImportedCount: 10,
+      expectedTasks: [{ title: 'Maestro CRUD task editada', deleted: true }],
+    },
+  },
+  'camera-permissions': {
+    flow: 'flows/camera-permissions.yaml',
+    contract: {
+      expectedCount: 1,
+      expectedTasks: [
+        {
+          title: 'Maestro camera denied task',
+          completed: false,
+          deleted: false,
+        },
+      ],
+    },
+  },
+  'location-denied': {
+    flow: 'flows/location-denied.yaml',
+    contract: {
+      expectedCount: 1,
+      expectedTasks: [
+        { title: 'Maestro GPS denied', completed: false, deleted: false },
+      ],
+    },
+  },
+  'location-allowed': {
+    flow: 'flows/location-allowed.android.yaml',
+    contract: {
+      expectedCount: 1,
+      expectedTasks: [
+        { title: 'Maestro GPS allowed', completed: false, deleted: false },
+      ],
+    },
+  },
+  'offline-sync': {
+    flow: 'flows/offline-sync.android.yaml',
+    contract: {
+      expectedCount: 1,
+      expectedTasks: [
+        { title: 'Maestro offline task', completed: false, deleted: false },
+      ],
+    },
+  },
+};
 
 function redact(text) {
   const sanitized = SECRETS.reduce(
     (result, secret) =>
       secret ? result.split(secret).join('[REDACTED]') : result,
-    text,
+    String(text ?? ''),
   );
-  return sanitized.replace(
-    /Inputting text:.*$/gm,
-    'Inputting text: [REDACTED]',
-  );
+  return sanitized
+    .replace(
+      /To verify the email address .*$/gm,
+      'Auth verification link [REDACTED]',
+    )
+    .replace(/To reset the password for .*$/gm, 'Auth reset link [REDACTED]')
+    .replace(/\boobCode=[^&\s"'<>]+/g, 'oobCode=[REDACTED]')
+    .replace(/\bidToken=[^&\s"'<>]+/g, 'idToken=[REDACTED]')
+    .replace(/\brefreshToken=[^&\s"'<>]+/g, 'refreshToken=[REDACTED]')
+    .replace(/\bnewPassword=[^&\s"'<>]+/g, 'newPassword=[REDACTED]')
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/-]+=*/g, 'Bearer [REDACTED]')
+    .replace(/Inputting text:.*$/gm, 'Inputting text: [REDACTED]')
+    .replace(/[A-Za-z0-9._%+-]+@example\.test/g, '[TEST_EMAIL]');
 }
 
 async function redactArtifactTree(directory) {
@@ -98,17 +199,6 @@ function run(command, args, options = {}) {
   });
   if (result.error) throw result.error;
   return result;
-}
-
-function requireSuccess(result, command) {
-  const output = redact(`${result.stdout ?? ''}${result.stderr ?? ''}`);
-  if (output.trim()) process.stdout.write(output);
-  if (result.status !== 0) {
-    throw new Error(
-      `${command} terminó con código ${result.status ?? 'desconocido'}.`,
-    );
-  }
-  return output;
 }
 
 function assertLocalPort(port, service) {
@@ -158,28 +248,50 @@ function resolveIosUdid() {
 }
 
 function terminateApp(platform, udid) {
-  const result =
-    platform === 'android'
-      ? run('adb', ['shell', 'am', 'force-stop', APP_ID])
-      : run('xcrun', ['simctl', 'terminate', udid, APP_ID]);
-  if (result.status !== 0) {
+  try {
+    const result =
+      platform === 'android'
+        ? run('adb', ['shell', 'am', 'force-stop', APP_ID])
+        : run('xcrun', ['simctl', 'terminate', udid, APP_ID]);
+    if (result.status !== 0) {
+      process.stderr.write(
+        'No se pudo confirmar el cierre de la aplicación.\n',
+      );
+    }
+  } catch {
     process.stderr.write('No se pudo confirmar el cierre de la aplicación.\n');
   }
 }
 
 function maestroEnvironment(credentials) {
-  const credentialKey = /^(E2E_|MAESTRO_E2E_|MAESTRO_AUTH_|MAESTRO_PERF_)/;
+  const safeKeys = [
+    'ANDROID_HOME',
+    'ANDROID_SDK_ROOT',
+    'ANDROID_API_LEVEL',
+    'HOME',
+    'IOS_SIMULATOR_UDID',
+    'JAVA_HOME',
+    'MAESTRO_CLI_NO_ANALYTICS',
+    'MAESTRO_DRIVER_STARTUP_TIMEOUT',
+    'MAESTRO_VERSION',
+    'PATH',
+    'RUNNER_TEMP',
+    'TMPDIR',
+  ];
   const environment = Object.fromEntries(
-    Object.entries(process.env).filter(([key]) => !credentialKey.test(key)),
+    safeKeys
+      .filter((key) => process.env[key] !== undefined)
+      .map((key) => [key, process.env[key]]),
   );
-  return { ...environment, ...credentials };
+  return {
+    ...environment,
+    MAESTRO_DISABLE_UPDATE_CHECK: 'true',
+    ...credentials,
+  };
 }
 
 function junitCounts(xml) {
   const suites = [...xml.matchAll(/<testsuite\b([^>]*)>/g)];
-  if (suites.length === 0) {
-    throw new Error('Maestro no generó ningún testsuite en el reporte JUnit.');
-  }
   const total = { tests: 0, failures: 0, errors: 0 };
   for (const [, attributes] of suites) {
     for (const key of Object.keys(total)) {
@@ -187,30 +299,89 @@ function junitCounts(xml) {
       if (value) total[key] += Number(value[1]);
     }
   }
-  if (total.tests < 1 || total.failures > 0 || total.errors > 0) {
-    throw new Error(
-      `Reporte JUnit inválido: tests=${total.tests}, failures=${total.failures}, errors=${total.errors}.`,
-    );
-  }
-  return total;
+  return { ...total, present: suites.length > 0 };
 }
 
-async function runMaestroFlow(
-  relativePath,
-  platform,
-  udid,
-  credentials,
-  outputName,
-) {
+function xmlText(value) {
+  return value
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&amp;/g, '&')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function junitFirstFailure(xml) {
+  const match = xml.match(/<(failure|error)\b[^>]*>([\s\S]*?)<\/\1>/);
+  return match ? xmlText(match[2]) : null;
+}
+
+async function findFiles(directory, fileName, matches = []) {
+  let entries;
+  try {
+    entries = await readdir(directory, { withFileTypes: true });
+  } catch (error) {
+    if (error.code === 'ENOENT') return matches;
+    throw error;
+  }
+  for (const entry of entries) {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) {
+      await findFiles(path, fileName, matches);
+    } else if (entry.name === fileName) {
+      matches.push(path);
+    }
+  }
+  return matches.sort();
+}
+
+async function firstFailedCommand(testOutputDir) {
+  const files = await findFiles(testOutputDir, 'commands.json');
+  for (const path of files) {
+    try {
+      const commands = JSON.parse(await readFile(path, 'utf8'));
+      if (!Array.isArray(commands)) continue;
+      const failed = commands.find(
+        (entry) => entry?.metadata?.status === 'FAILED',
+      );
+      if (!failed) continue;
+      const command = Object.keys(failed.command ?? {})[0] ?? 'unknown';
+      return {
+        sequenceNumber: failed.metadata.sequenceNumber ?? null,
+        command,
+        message: redact(
+          failed.metadata.error?.message ?? 'Comando Maestro fallido.',
+        ),
+        artifacts: (failed.metadata.artifacts ?? []).map((artifact) => ({
+          type: artifact.type,
+          path: artifact.path,
+        })),
+        commandsPath: relative(ROOT, path).replaceAll('\\', '/'),
+      };
+    } catch {
+      continue;
+    }
+  }
+  return null;
+}
+
+async function runMaestroFlow(relativePath, platform, udid, credentials) {
   const flowPath = join(FLOW_ROOT, relativePath);
   const flowName = basename(relativePath, '.yaml');
-  const outputRoot = join(ARTIFACT_ROOT, platform, outputName ?? flowName);
+  const outputRoot = join(ARTIFACT_ROOT, flowName);
   const junitPath = join(outputRoot, 'junit.xml');
   const testOutputDir = join(outputRoot, 'test-output');
   const debugOutputDir = join(outputRoot, 'debug');
-  await unlink(junitPath).catch((error) => {
-    if (error.code !== 'ENOENT') throw error;
-  });
+  const startedAt = new Date().toISOString();
+  const started = performance.now();
+  let processStatus = null;
+  let processError = null;
+  let output = '';
+
+  await rm(outputRoot, { recursive: true, force: true });
   await Promise.all([
     mkdir(testOutputDir, { recursive: true }),
     mkdir(debugOutputDir, { recursive: true }),
@@ -230,180 +401,175 @@ async function runMaestroFlow(
     debugOutputDir,
     flowPath,
   );
-  let result;
-  try {
-    result = run('maestro', args, { env: maestroEnvironment(credentials) });
-  } finally {
-    await sanitizeArtifactTree(outputRoot);
-  }
-  const output = requireSuccess(result, `Maestro ${flowName}`);
-  const counts = junitCounts(await readFile(junitPath, 'utf8'));
-  const displayName = outputName ?? flowName;
-  console.log(
-    `Maestro ${platform}/${displayName}: PASS (${counts.tests} test, ${counts.failures} failure, ${counts.errors} errors).`,
-  );
-  return { output, counts, junitPath };
-}
-
-async function runPerformanceBenchmark() {
-  const account = await createTestAccount({ verifyEmail: false });
-  const credentials = {
-    MAESTRO_PERF_EMAIL: account.email,
-    MAESTRO_PERF_FIREBASE_PASSWORD: account.password,
-  };
-  SECRETS.push(account.email, account.password, account.idToken);
-  let failure;
 
   try {
-    const { output } = await runMaestroFlow(
-      'performance/android.yaml',
-      'android',
-      undefined,
-      credentials,
-      'performance',
-    );
-    const prefix = 'MAESTRO_PERFORMANCE_JSON:';
-    const line = output.split(/\r?\n/).find((entry) => entry.includes(prefix));
-    if (!line) {
-      throw new Error('Maestro no emitió MAESTRO_PERFORMANCE_JSON.');
-    }
-    const result = JSON.parse(
-      line.slice(line.indexOf(prefix) + prefix.length).trim(),
-    );
-    if (
-      !result ||
-      typeof result !== 'object' ||
-      !Array.isArray(result.runsMs)
-    ) {
-      throw new Error(
-        'El benchmark Maestro no entregó la lista de mediciones.',
-      );
-    }
-    const sortedRunsMs = [...result.runsMs].sort((left, right) => left - right);
-    if (
-      result.platform !== 'android' ||
-      result.taskCount !== 100 ||
-      result.runsMs.length !== 3 ||
-      result.runsMs.some(
-        (duration) => !Number.isFinite(duration) || duration < 0,
-      ) ||
-      !Number.isFinite(result.medianMs) ||
-      result.medianMs !== sortedRunsMs[1] ||
-      !result.measurement ||
-      !result.note
-    ) {
-      throw new Error(
-        'El resultado del benchmark Maestro no cumple su contrato.',
-      );
-    }
-    const resultPath = join(
-      ROOT,
-      'e2e',
-      'artifacts',
-      'performance-android.json',
-    );
-    await mkdir(dirname(resultPath), { recursive: true });
-    await writeFile(resultPath, `${JSON.stringify(result, null, 2)}\n`, 'utf8');
-    console.log(
-      `Maestro Android performance: PASS; median=${result.medianMs} ms.`,
-    );
-  } catch (error) {
-    failure = error;
-  } finally {
-    try {
-      await deleteTestAccount(account.idToken);
-    } catch (cleanupError) {
-      if (failure) {
-        process.stderr.write(
-          `Limpieza de Auth Emulator también falló: ${redact(cleanupError.message)}\n`,
-        );
-      } else {
-        failure = cleanupError;
-      }
-    }
-  }
-
-  if (failure) throw failure;
-}
-
-async function runAccountLifecycle(platform, udid) {
-  const email = `register-${randomUUID()}@example.test`;
-  const password = `E2e!${randomBytes(24).toString('base64url')}`;
-  const resetPassword = `Reset!${randomBytes(24).toString('base64url')}`;
-  const credentials = {
-    MAESTRO_AUTH_EMAIL: email,
-    MAESTRO_AUTH_PASSWORD: password,
-    MAESTRO_AUTH_RESET_PASSWORD: resetPassword,
-  };
-  SECRETS.push(email, password, resetPassword);
-  let cleanupPassword = password;
-  let failure;
-
-  try {
-    await runMaestroFlow(
-      'flows/auth-register.yaml',
-      platform,
-      udid,
-      credentials,
-    );
-    const verificationCode = await obtenerCodigoOob(email, 'VERIFY_EMAIL');
-    await aplicarCodigoOob(verificationCode);
-    await runMaestroFlow('flows/auth-verify.yaml', platform, udid, credentials);
-    await runMaestroFlow(
-      'flows/auth-reset-request.yaml',
-      platform,
-      udid,
-      credentials,
-    );
-    const resetCode = await obtenerCodigoOob(email, 'PASSWORD_RESET');
-    await aplicarResetClave(resetCode, resetPassword);
-    cleanupPassword = resetPassword;
-    await runMaestroFlow('flows/auth-reset-login.yaml', platform, udid, {
-      ...credentials,
-      MAESTRO_AUTH_PASSWORD: resetPassword,
+    const processResult = run('maestro', args, {
+      env: maestroEnvironment(credentials),
     });
+    processStatus = processResult.status;
+    output = redact(
+      `${processResult.stdout ?? ''}${processResult.stderr ?? ''}`,
+    );
   } catch (error) {
-    failure = error;
-  } finally {
-    try {
-      await eliminarTestAccountPorCredenciales(email, cleanupPassword);
-    } catch (cleanupError) {
-      if (failure) {
-        process.stderr.write(
-          `Limpieza de Auth Emulator también falló: ${redact(cleanupError.message)}\n`,
-        );
-      } else {
-        failure = cleanupError;
-      }
-    }
+    processError = redact(
+      error instanceof Error ? error.message : String(error),
+    );
+    output = processError;
   }
 
-  if (failure) throw failure;
-}
-
-async function main() {
-  if (!['android', 'ios'].includes(PLATFORM)) {
-    throw new Error(
-      'Uso: node scripts/run-maestro-suite.mjs <android|ios> [suite|performance]',
+  let sanitizationError = null;
+  try {
+    await sanitizeArtifactTree(outputRoot);
+  } catch (error) {
+    sanitizationError = redact(
+      error instanceof Error ? error.message : String(error),
     );
   }
-  if (!['suite', 'performance'].includes(RUN_MODE)) {
-    throw new Error('El modo debe ser suite o performance.');
-  }
-  if (RUN_MODE === 'performance' && PLATFORM !== 'android') {
-    throw new Error('El benchmark Maestro solo se ejecuta en Android.');
-  }
+  await writeFile(join(outputRoot, 'runner.log'), output, 'utf8').catch(
+    () => undefined,
+  );
 
-  const udid = PLATFORM === 'ios' ? resolveIosUdid() : undefined;
-  await assertEmulatorPreconditions();
-  if (RUN_MODE === 'performance') {
-    await runPerformanceBenchmark();
-    return;
-  }
-  let prepared = false;
-  let failure;
+  let xml = '';
   try {
-    await prepareLegacyAppium(PLATFORM);
+    xml = await readFile(junitPath, 'utf8');
+  } catch {
+    // Missing JUnit remains a hard flow failure and is recorded below.
+  }
+  const counts = junitCounts(xml);
+  const commandFailure = await firstFailedCommand(testOutputDir);
+  const junitFailure = junitFirstFailure(xml);
+  const passed =
+    !processError &&
+    !sanitizationError &&
+    processStatus === 0 &&
+    counts.present &&
+    counts.tests > 0 &&
+    counts.failures === 0 &&
+    counts.errors === 0;
+  const result = {
+    name: flowName,
+    path: relative(ROOT, flowPath).replaceAll('\\', '/'),
+    platform,
+    status: passed ? 'passed' : 'failed',
+    startedAt,
+    durationMs: Math.round(performance.now() - started),
+    processExitCode: processStatus,
+    junit: {
+      path: relative(ROOT, junitPath).replaceAll('\\', '/'),
+      ...counts,
+    },
+    testOutputPath: relative(ROOT, testOutputDir).replaceAll('\\', '/'),
+    debugOutputPath: relative(ROOT, debugOutputDir).replaceAll('\\', '/'),
+    firstFailedCommand: commandFailure,
+    error:
+      processError ??
+      sanitizationError ??
+      commandFailure?.message ??
+      junitFailure ??
+      (passed ? null : 'Maestro no generó un JUnit aprobado.'),
+  };
+  FLOW_RESULTS.push(result);
+
+  const label = `${platform}/${flowName}`;
+  if (passed) {
+    console.log(
+      `Maestro ${label}: PASS (${counts.tests} test; ${result.durationMs} ms).`,
+    );
+  } else {
+    console.error(
+      `Maestro ${label}: FAIL; ${result.error ?? 'sin detalle'}; primer comando=${commandFailure?.sequenceNumber ?? 'no disponible'}.`,
+    );
+  }
+  return { result, output };
+}
+
+async function loadBuildManifest(platform) {
+  const manifestPath = process.env.MOBILE_BUILD_MANIFEST;
+  if (!manifestPath) {
+    if (process.env.GITHUB_ACTIONS === 'true') {
+      throw new Error('Falta MOBILE_BUILD_MANIFEST para el binario de CI.');
+    }
+    return null;
+  }
+  const path = isAbsolute(manifestPath)
+    ? manifestPath
+    : resolve(ROOT, manifestPath);
+  const manifest = JSON.parse(await readFile(path, 'utf8'));
+  const expectedConfiguration =
+    platform === 'android' ? 'release-apk' : 'release-ios-simulator-app';
+  if (
+    manifest.platform !== platform ||
+    manifest.configuration !== expectedConfiguration ||
+    !/^[0-9a-f]{64}$/.test(manifest.inputHash ?? '') ||
+    !/^[0-9a-f]{64}$/.test(manifest.binarySha256 ?? '')
+  ) {
+    throw new Error(
+      'El manifiesto de build no identifica un binario compatible.',
+    );
+  }
+  return manifest;
+}
+
+function makeScenarioResult(name) {
+  return {
+    name,
+    status: 'failed',
+    flows: [],
+    startedAt: new Date().toISOString(),
+  };
+}
+
+async function runFreshFlowScenario(name, platform, udid) {
+  const definition = FRESH_FLOW_SCENARIOS[name];
+  const scenario = makeScenarioResult(name);
+  let account;
+  try {
+    account = await createTestAccount({ verifyEmail: true });
+    const credentials = {
+      MAESTRO_E2E_EMAIL: account.email,
+      MAESTRO_E2E_FIREBASE_PASSWORD: account.password,
+    };
+    SECRETS.push(account.email, account.password, account.idToken);
+
+    const { result: flowResult } = await runMaestroFlow(
+      definition.flow,
+      platform,
+      udid,
+      credentials,
+    );
+    scenario.flows.push(flowResult);
+    try {
+      scenario.remoteContract = await assertRemoteTaskContract(
+        account.idToken,
+        definition.contract,
+      );
+    } catch (error) {
+      scenario.remoteContractError = redact(
+        error instanceof Error ? error.message : String(error),
+      );
+    }
+    scenario.status =
+      flowResult.status === 'passed' && !scenario.remoteContractError
+        ? 'passed'
+        : 'failed';
+  } catch (error) {
+    scenario.error = redact(
+      error instanceof Error ? error.message : String(error),
+    );
+  } finally {
+    if (account) await deleteTestAccount(account.idToken);
+    terminateApp(platform, udid);
+  }
+  scenario.durationMs = Date.now() - Date.parse(scenario.startedAt);
+  SCENARIO_RESULTS.push(scenario);
+  return scenario;
+}
+
+async function runLegacyLinkScenario(platform, udid) {
+  const scenario = makeScenarioResult('login-link');
+  let prepared = false;
+  try {
+    await prepareLegacyAppium(platform);
     prepared = true;
     const credentials = {
       MAESTRO_E2E_EMAIL: process.env.E2E_TEST_EMAIL,
@@ -414,51 +580,335 @@ async function main() {
     if (required.some((value) => !value)) {
       throw new Error('La preparación no generó todas las credenciales E2E.');
     }
-    SECRETS.push(...required);
+    SECRETS.push(...required, process.env.E2E_FIREBASE_ID_TOKEN);
 
-    const flows = [
+    const { result: flowResult } = await runMaestroFlow(
       'login-link.yaml',
-      'flows/tasks-crud-import.yaml',
-      'flows/camera-permissions.yaml',
-      'flows/location-denied.yaml',
-    ];
-    if (PLATFORM === 'android') {
-      flows.splice(2, 0, 'flows/offline-sync.android.yaml');
-    }
-    for (const flow of flows) {
-      await runMaestroFlow(flow, PLATFORM, udid, credentials);
-    }
-    await runAccountLifecycle(PLATFORM, udid);
-    console.log(`Maestro ${PLATFORM} full E2E suite: PASS.`);
-  } catch (error) {
-    failure = error;
-  } finally {
+      platform,
+      udid,
+      credentials,
+    );
+    scenario.flows.push(flowResult);
     try {
-      terminateApp(PLATFORM, udid);
-    } catch (cleanupError) {
-      if (failure) {
-        process.stderr.write(
-          `Cierre de app también falló: ${redact(cleanupError.message)}\n`,
-        );
-      } else {
-        failure = cleanupError;
-      }
+      scenario.remoteContract = await assertRemoteTaskContract(
+        process.env.E2E_FIREBASE_ID_TOKEN,
+        {
+          expectedCount: 2,
+          expectedTasks: [
+            { title: 'Legacy E2E task', completed: false, deleted: false },
+            { title: 'Legacy E2E second', completed: true, deleted: false },
+          ],
+        },
+      );
+    } catch (error) {
+      scenario.remoteContractError = redact(
+        error instanceof Error ? error.message : String(error),
+      );
     }
+    scenario.status =
+      flowResult.status === 'passed' && !scenario.remoteContractError
+        ? 'passed'
+        : 'failed';
+  } catch (error) {
+    scenario.error = redact(
+      error instanceof Error ? error.message : String(error),
+    );
+  } finally {
+    terminateApp(platform, udid);
     if (prepared) {
       try {
         await cleanupLegacyAppium();
-      } catch (cleanupError) {
-        if (failure) {
-          process.stderr.write(
-            `Limpieza de cuenta legacy también falló: ${redact(cleanupError.message)}\n`,
-          );
-        } else {
-          failure = cleanupError;
-        }
+      } catch (error) {
+        scenario.cleanupError = redact(
+          error instanceof Error ? error.message : String(error),
+        );
+        scenario.status = 'failed';
       }
     }
   }
-  if (failure) throw failure;
+  scenario.durationMs = Date.now() - Date.parse(scenario.startedAt);
+  SCENARIO_RESULTS.push(scenario);
+  return scenario;
+}
+
+async function runAccountLifecycle(platform, udid) {
+  const scenario = makeScenarioResult('auth');
+  const email = `register-${randomUUID()}@example.test`;
+  const password = `E2e!${randomBytes(24).toString('base64url')}`;
+  const resetPassword = `Reset!${randomBytes(24).toString('base64url')}`;
+  const credentials = {
+    MAESTRO_AUTH_EMAIL: email,
+    MAESTRO_AUTH_PASSWORD: password,
+    MAESTRO_AUTH_RESET_PASSWORD: resetPassword,
+  };
+  SECRETS.push(email, password, resetPassword);
+  let cleanupPassword = password;
+
+  const execute = async (flow, values = credentials) => {
+    const { result } = await runMaestroFlow(flow, platform, udid, values);
+    scenario.flows.push(result);
+    if (result.status !== 'passed') {
+      throw new Error(
+        `${flow} falló: ${result.firstFailedCommand?.message ?? result.error ?? 'sin detalle'}`,
+      );
+    }
+  };
+
+  try {
+    await execute('flows/auth-register.yaml');
+    const verificationCode = await obtenerCodigoOob(email, 'VERIFY_EMAIL');
+    await aplicarCodigoOob(verificationCode);
+    await execute('flows/auth-verify.yaml');
+    await execute('flows/auth-reset-request.yaml');
+    const resetCode = await obtenerCodigoOob(email, 'PASSWORD_RESET');
+    await aplicarResetClave(resetCode, resetPassword);
+    cleanupPassword = resetPassword;
+    await execute('flows/auth-reset-login.yaml', {
+      ...credentials,
+      MAESTRO_AUTH_PASSWORD: resetPassword,
+    });
+    scenario.status = 'passed';
+  } catch (error) {
+    scenario.error = redact(
+      error instanceof Error ? error.message : String(error),
+    );
+    scenario.status = 'failed';
+  } finally {
+    await eliminarTestAccountPorCredenciales(email, cleanupPassword);
+    terminateApp(platform, udid);
+  }
+  scenario.durationMs = Date.now() - Date.parse(scenario.startedAt);
+  SCENARIO_RESULTS.push(scenario);
+  return scenario;
+}
+
+function performanceResultIsValid(result) {
+  const sortedRunsMs = [...result.runsMs].sort((left, right) => left - right);
+  return (
+    result.platform === 'android' &&
+    result.taskCount === 100 &&
+    result.runsMs.length === 3 &&
+    result.runsMs.every(
+      (duration) => Number.isFinite(duration) && duration >= 0,
+    ) &&
+    Number.isFinite(result.medianMs) &&
+    result.medianMs === sortedRunsMs[1] &&
+    result.database === 'SQLCipher' &&
+    result.networkMode === 'airplane-mode' &&
+    result.gpsScope === 'not-invoked-by-flow' &&
+    typeof result.measurement === 'string' &&
+    typeof result.note === 'string'
+  );
+}
+
+async function runPerformanceBenchmark(udid) {
+  const scenario = makeScenarioResult('performance');
+  const resultPath = join(ROOT, 'e2e', 'artifacts', 'performance-android.json');
+  await rm(resultPath, { force: true });
+  let account;
+  let metricResult;
+  try {
+    account = await createTestAccount({ verifyEmail: true });
+    SECRETS.push(account.email, account.password, account.idToken);
+    const seeded = await seedPerformanceTasks(account.idToken);
+    scenario.fixture = seeded;
+    const credentials = {
+      MAESTRO_E2E_EMAIL: account.email,
+      MAESTRO_E2E_FIREBASE_PASSWORD: account.password,
+    };
+    const { result: flowResult, output } = await runMaestroFlow(
+      'performance/android.yaml',
+      'android',
+      undefined,
+      credentials,
+    );
+    scenario.flows.push(flowResult);
+
+    try {
+      scenario.remoteContract = await assertRemoteTaskContract(
+        account.idToken,
+        {
+          expectedCount: 100,
+          expectedTasks: [
+            { title: 'Perf 100', completed: false, deleted: false },
+          ],
+        },
+      );
+    } catch (error) {
+      scenario.remoteContractError = redact(
+        error instanceof Error ? error.message : String(error),
+      );
+    }
+
+    const prefix = 'MAESTRO_PERFORMANCE_JSON:';
+    const line = output.split(/\r?\n/).find((entry) => entry.includes(prefix));
+    if (line) {
+      metricResult = JSON.parse(
+        line.slice(line.indexOf(prefix) + prefix.length).trim(),
+      );
+      metricResult.apiLevel = process.env.ANDROID_API_LEVEL ?? null;
+      if (!performanceResultIsValid(metricResult)) {
+        throw new Error(
+          'El resultado del benchmark Maestro no cumple su contrato.',
+        );
+      }
+      await mkdir(dirname(resultPath), { recursive: true });
+      await writeFile(
+        resultPath,
+        `${JSON.stringify(metricResult, null, 2)}\n`,
+        'utf8',
+      );
+      scenario.metric = metricResult;
+    } else {
+      throw new Error('Maestro no emitió MAESTRO_PERFORMANCE_JSON.');
+    }
+    scenario.status =
+      flowResult.status === 'passed' && !scenario.remoteContractError
+        ? 'passed'
+        : 'failed';
+  } catch (error) {
+    scenario.error = redact(
+      error instanceof Error ? error.message : String(error),
+    );
+    scenario.status = 'failed';
+  } finally {
+    if (account) await deleteTestAccount(account.idToken);
+    terminateApp('android', udid);
+  }
+  scenario.durationMs = Date.now() - Date.parse(scenario.startedAt);
+  SCENARIO_RESULTS.push(scenario);
+  return scenario;
+}
+
+function scenariosForRun(platform) {
+  if (SCENARIO === 'all') {
+    return [
+      'login-link',
+      'tasks-crud-import',
+      'camera-permissions',
+      'location-denied',
+      ...(platform === 'android' ? ['location-allowed', 'offline-sync'] : []),
+      'auth',
+    ];
+  }
+  return [SCENARIO];
+}
+
+function overallStatus() {
+  return RUN_ERRORS.length === 0 &&
+    SCENARIO_RESULTS.length > 0 &&
+    SCENARIO_RESULTS.every((result) => result.status === 'passed') &&
+    FLOW_RESULTS.every((result) => result.status === 'passed')
+    ? 'passed'
+    : 'failed';
+}
+
+async function writeSuiteSummary(metadata) {
+  await mkdir(ARTIFACT_ROOT, { recursive: true });
+  const finishedAt = new Date().toISOString();
+  const summary = {
+    schemaVersion: 1,
+    runId: RUN_ID,
+    commit: process.env.GITHUB_SHA ?? null,
+    platform: PLATFORM,
+    scenario: SCENARIO,
+    status: overallStatus(),
+    startedAt: STARTED_AT,
+    finishedAt,
+    durationMs: Math.round(performance.now() - RUN_STARTED),
+    runtime: {
+      node: process.version,
+      maestro: metadata.maestroVersion ?? null,
+      androidApi: process.env.ANDROID_API_LEVEL ?? null,
+      iosSimulatorUdid:
+        PLATFORM === 'ios' ? (process.env.IOS_SIMULATOR_UDID ?? null) : null,
+    },
+    build: metadata.buildManifest,
+    scenarios: SCENARIO_RESULTS,
+    flows: FLOW_RESULTS,
+    errors: RUN_ERRORS,
+    firstFailure:
+      FLOW_RESULTS.find((flow) => flow.status !== 'passed')
+        ?.firstFailedCommand ?? null,
+  };
+  await writeFile(
+    join(ARTIFACT_ROOT, 'suite-summary.json'),
+    `${JSON.stringify(summary, null, 2)}\n`,
+    'utf8',
+  );
+  return summary;
+}
+
+async function main() {
+  const metadata = { maestroVersion: null, buildManifest: null };
+  let udid;
+  try {
+    if (!['android', 'ios'].includes(PLATFORM)) {
+      throw new Error(
+        'Uso: node scripts/run-maestro-suite.mjs <android|ios> [all|login-link|tasks-crud-import|camera-permissions|location-denied|location-allowed|offline-sync|auth|performance].',
+      );
+    }
+    if (!VALID_SCENARIOS.has(SCENARIO)) {
+      throw new Error(`Escenario Maestro no reconocido: ${SCENARIO}.`);
+    }
+    if (PLATFORM === 'ios' && ANDROID_ONLY_SCENARIOS.has(SCENARIO)) {
+      throw new Error(
+        `El escenario ${SCENARIO} solo está disponible en Android.`,
+      );
+    }
+
+    const versionResult = run('maestro', ['--version'], {
+      env: { ...process.env, MAESTRO_DISABLE_UPDATE_CHECK: 'true' },
+    });
+    metadata.maestroVersion = redact(
+      `${versionResult.stdout ?? ''}${versionResult.stderr ?? ''}`,
+    ).trim();
+    if (
+      process.env.MAESTRO_VERSION &&
+      !metadata.maestroVersion.includes(process.env.MAESTRO_VERSION)
+    ) {
+      throw new Error(
+        `Maestro CLI instalado ${metadata.maestroVersion}; se requiere ${process.env.MAESTRO_VERSION}.`,
+      );
+    }
+    metadata.buildManifest = await loadBuildManifest(PLATFORM);
+    udid = PLATFORM === 'ios' ? resolveIosUdid() : undefined;
+    await assertEmulatorPreconditions();
+
+    if (SCENARIO === 'performance') {
+      await runPerformanceBenchmark(udid);
+    } else {
+      for (const name of scenariosForRun(PLATFORM)) {
+        if (name === 'login-link') {
+          await runLegacyLinkScenario(PLATFORM, udid);
+        } else if (name === 'auth') {
+          await runAccountLifecycle(PLATFORM, udid);
+        } else {
+          await runFreshFlowScenario(name, PLATFORM, udid);
+        }
+      }
+    }
+  } catch (error) {
+    RUN_ERRORS.push(
+      redact(error instanceof Error ? error.message : String(error)),
+    );
+  } finally {
+    if (['android', 'ios'].includes(PLATFORM)) terminateApp(PLATFORM, udid);
+    try {
+      const summary = await writeSuiteSummary(metadata);
+      console.log(
+        `Maestro ${PLATFORM ?? 'unknown'}/${SCENARIO}: ${summary.status.toUpperCase()} (${SCENARIO_RESULTS.filter((result) => result.status === 'passed').length}/${SCENARIO_RESULTS.length} escenarios; ${FLOW_RESULTS.length} flows).`,
+      );
+    } catch (error) {
+      RUN_ERRORS.push(
+        redact(
+          `No se pudo escribir suite-summary.json: ${error instanceof Error ? error.message : String(error)}`,
+        ),
+      );
+    }
+  }
+
+  if (overallStatus() !== 'passed') process.exitCode = 1;
 }
 
 main().catch((error) => {

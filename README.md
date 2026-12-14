@@ -62,19 +62,19 @@ La elección, necesidad, alternativa descartada, tradeoff, evidencia y fuente of
 
 ## Resultado U3
 
-**Auth Emulator local:** verificación de correo, reset de clave y eliminación de cuenta sintética PASS. El último run WDIO/Appium `49164451831` sigue como antecedente fallido; Appium queda pausado durante la evaluación Maestro.
+**Gate21 — run `49334010598`, commit `f21cda5f142384dcfae62a0626e993709aeb0ef2`:** Quality PASS. Android API 36.1 y 37.0 compilaron e instalaron Release; el piloto `login-link` pasó en ambos. Ambos fallaron en `tasks-crud-import`, comando Maestro 26 (`Cambiar Maestro CRUD task a completada` no visible); JUnit registró 83.9 s y 80.5 s. Capturas y jerarquía muestran el diálogo nativo de Google Play Services “For a better experience, your device will need to use Location Accuracy”, que bloquea la pantalla del formulario. No es evidencia de un defecto SQLite/Firestore. El job iOS quedó `cancelled`; no es PASS. Artifacts: `16783610347` (Android 36.1) y `16780959955` (Android 37.0).
 
-**Estado U3:** SQLCipher, clave en SecureStore, migración legacy, Firebase Auth/vínculo, sync local-first e importador están implementados. Antes de importar: Jest 11 suites/41 PASS. Paso 6: 5 suites/27 PASS y smoke JSONPlaceholder HTTP 200/10 tareas. Paso 8 local: `npm ci`, Jest `13` suites/`54` PASS, typecheck, lint, `format:check`, Expo install-check, Android prebuild y Rules Emulator `7/7` PASS. Auth Emulator helper smoke PASS. Auditoría: 50 vulnerabilidades moderadas/0 altas en árbol completo y 20 moderadas/0 altas con `--omit=dev`.
+**Causa y alcance:** `expo-location@~58.0.24` deja `mayShowUserSettingsDialog=true` por defecto. El código de la app no se modifica; la suite resuelve solo el diálogo GMS confirmado y decide `No thanks` en flujos que no evalúan GPS y `Turn on` en el escenario Android de ubicación permitida.
 
-**Entorno local:** Node `24.19.0` no cumple el engine del WDIO heredado; no hay AVD ni dispositivo conectado, así que Maestro UI local no se ejecutó. Maestro CLI `2.13.0` está instalado. Prebuild Android y `:app:processReleaseMainManifest` pasan; build APK Release completo y SQLCipher en dispositivo siguen sin validar. Firebase productivo y sync real siguen pendientes.
+**Cambios de estabilización:** cuentas Firebase sintéticas independientes por escenario; el vínculo legacy conserva dos tareas, estados y coordenadas, y comprueba aislamiento de otro usuario; verificación directa del contrato remoto Firestore; benchmark con 100 documentos del Emulator sincronizados a SQLCipher antes de relanzamientos offline; builds Android/iOS separados con manifiesto, SHA-256 y selección manual de plataforma/escenario/API/artefacto. No se ejecutó Appium ni se cambió código de negocio. La nueva suite Maestro todavía requiere validación UI remota; no declarar el port completo aprobado.
 
-**CI:** run `49164451831` (`c22df59`): Quality PASS; Android API36.1/37.0 Release builds PASS, pero Appium falla con `La app no llegó a una pantalla de sesión reconocible`; iOS Release build/install PASS, pero WDIO falla esperando `auth-logout` (0 specs completados). El arreglo de firma y PRAGMA ya está en el binario, pero la suite aún no está verde. Artifacts Android/iOS están subidos; acceso directo a logs/ZIP responde 401 y no están en Descargas. Las causas de estos fallos post-fix siguen sin confirmar.
+**Verificación local de estos cambios:** ESLint, `node --check` de scripts, `bash -n` con normalización de CRLF y `npm run format:check -- --end-of-line auto` PASS. Smoke real de Auth/Firestore Emulator: fixture `100/100` documentos PASS. Windows no tiene ADB device conectado; Maestro CLI `2.13.0` emite `ulimit -n: invalid option` en esta shell y no se ejecutó UI E2E. En GitHub Actions, `format:check` de Gate21 fue PASS; la comprobación local sin `--end-of-line auto` refleja los CRLF del checkout Windows.
 
-**Piloto Maestro (run #14, `49190247099`, commit `31cdd0d`):** Quality y builds PASS; Android API36.1/37.0 fallaron tras el vínculo. El crash report confirma `Invalid accessibility role value: status` al montar `RCTText`; `src/app/index.tsx` tiene roles inválidos en `sync-status` y `task-import-status`. El launcher aparece en las capturas. iOS fue cancelado durante el build Xcode, sin E2E. Fix local: roles `text` + `accessibilityLiveRegion="polite"`. Los artifacts también contienen valores de entrada E2E en claro; se sanitizan antes de futuras subidas. No Appium; suite completa pendiente.
+**Historial — Gate14 / piloto Maestro (run #14, `49190247099`, commit `31cdd0d`):** Quality y builds PASS; Android API36.1/37.0 fallaron tras el vínculo. El crash report confirma `Invalid accessibility role value: status` al montar `RCTText`; `src/app/index.tsx` tiene roles inválidos en `sync-status` y `task-import-status`. El launcher aparece en las capturas. iOS fue cancelado durante el build Xcode, sin E2E. Fix local: roles `text` + `accessibilityLiveRegion="polite"`. Los artifacts también contienen valores de entrada E2E en claro; se sanitizan antes de futuras subidas. No Appium; suite completa pendiente.
 
-**Correcciones locales pendientes de confirmar con evidencia:** el commit `c22df59` aplica clave SQLCipher por conexión y firma ad-hoc iOS. En run `49164451831` ambos APK se compilaron; los fallos Appium persisten. No se encontró causa raíz de esos fallos porque annotations son genéricas y logs/ZIP devuelven 401. Gates locales PASS; no declarar CI verde hasta validar Quality y los tres jobs móviles.
+**Antecedente Appium (run `49164451831`, commit `c22df59`):** los APK compilaron, pero los flujos Appium fallaron y la causa no se confirmó con sus annotations genéricas. Gate18 autorizó portar la suite a Maestro; Appium queda sin ejecución durante esta migración.
 
-**Resultado CI más reciente (run #15, `49195933147`, commit `189f91073d`):** Quality PASS. Android API36.1 completó build Release y el piloto Maestro login/vínculo/logout PASS (JUnit 1/1). Android API37 falló antes del emulador, en `assembleRelease` al resolver dependencias; API36.1 compiló el mismo commit. iOS Release build PASS; Maestro no encontró `Not Now` en el diálogo nativo `Save Password?` y después falló `legacy-password`. No demuestra paridad de la suite completa. Próximo gate aprobado: AutoFill solo en el Simulator CI, cache Gradle y logs acotados; verificar antes de portar el resto.
+**Gate15 histórico (run `49195933147`, commit `189f91073d`):** Quality PASS; Android API36.1 Release build y piloto login/vínculo/logout PASS (JUnit 1/1); Android API37 falló al resolver dependencias antes del emulador; iOS Release build PASS y WDIO falló ante el diálogo `Save Password?`. No acredita paridad de la suite. El estado vigente de CI está resumido en Gate21, arriba.
 
 **Gate 16 (run `49274104219`, baseline `708a5287a91a1e9ffea6f8d7817b4de7fa6159c0`):** Quality y Android API36.1/37.0 PASS; iOS Release build PASS. El piloto iOS completó login y entrada de contraseña; falló solo en `hideKeyboard`. `AutoFillPasswords` estaba desactivado y la captura no muestra el modal de AutoFill. Ver CHK-074.
 
@@ -159,20 +159,23 @@ EXPO_PUBLIC_USE_FIREBASE_EMULATORS=true
 
 ## 5. Scripts disponibles
 
-| Script                                             | Uso                                                                                        |
-| -------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `start`                                            | `expo start`                                                                               |
-| `android`, `android:release`                       | Build/run Android                                                                          |
-| `ios`, `ios:release`                               | Build/run iOS                                                                              |
-| `firebase:emulators`                               | Auth + Firestore en `demo-eva2-rules`                                                      |
-| `test:security`                                    | Rules Unit Testing contra Firestore Emulator                                               |
-| `audit:security`                                   | npm audit con umbral alto/crítico                                                          |
-| `test:e2e:maestro:android`, `test:e2e:maestro:ios` | Piloto Maestro login/vínculo; requiere emulador/simulador activo y Auth/Firestore Emulator |
-| `test:e2e:android`, `test:e2e:ios`                 | Suite WDIO/Appium heredada; no se ejecuta durante la evaluación Maestro                    |
-| `test:performance:android`                         | Lista local de 100 tareas, tres relanzamientos por tamaño de lista; métrica JSON           |
-| `typecheck`, `lint`, `format:check`, `test`        | Gates estáticos y Jest                                                                     |
+| Script                                             | Uso                                                                                |
+| -------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `start`                                            | `expo start`                                                                       |
+| `android`, `android:release`                       | Build/run Android                                                                  |
+| `ios`, `ios:release`                               | Build/run iOS                                                                      |
+| `firebase:emulators`                               | Auth + Firestore en `demo-eva2-rules`                                              |
+| `test:security`                                    | Rules Unit Testing contra Firestore Emulator                                       |
+| `audit:security`                                   | npm audit con umbral alto/crítico                                                  |
+| `test:e2e:maestro:android`, `test:e2e:maestro:ios` | Suite Maestro seleccionable; requiere emulador/simulador y Auth/Firestore Emulator |
+| `test:e2e:android`, `test:e2e:ios`                 | Suite WDIO/Appium heredada; sin ejecución durante la evaluación Maestro            |
+| `test:performance:maestro:android`                 | 100 tareas sincronizadas a SQLCipher; tres relanzamientos offline, solo API 36.1   |
+| `test:performance:android`                         | Benchmark WDIO heredado; sin ejecución durante la evaluación Maestro               |
+| `typecheck`, `lint`, `format:check`, `test`        | Gates estáticos y Jest                                                             |
 
-`test:e2e:maestro:android` y `test:e2e:maestro:ios` ejecutan el piloto de login/vínculo contra Auth/Firestore Emulator. La suite WDIO/Appium permanece como referencia sin ejecución CI; no iniciar Appium durante esta evaluación. JUnit, capturas y logs van bajo `e2e/artifacts/maestro/`. Nunca usar Firebase productivo en CI.
+`test:e2e:maestro:android` y `test:e2e:maestro:ios` ejecutan los escenarios Maestro contra Auth/Firestore Emulator. WDIO/Appium se conserva como fallback, sin ejecución en esta migración. Cada flow produce JUnit, `commands.json`, capturas, jerarquía y logs saneados bajo `e2e/artifacts/maestro/<run>/<platform>/<scenario>/`. Nunca usar Firebase productivo en CI.
+
+`MAESTRO_SCENARIO` acepta `all`, `login-link`, `tasks-crud-import`, `camera-permissions`, `location-denied`, `location-allowed`, `offline-sync`, `auth` y `performance`. Los escenarios `location-allowed`, `offline-sync` y `performance` son Android; `performance` se limita a API 36.1. El runner agrega fallos independientes y termina con código no cero si falla una aserción.
 
 ## 6. SQLCipher y conservación de datos
 
@@ -227,21 +230,23 @@ npm run test:e2e:android
 npm run test:e2e:ios
 ```
 
-Appium service de WDIO inicia y termina el servidor. Android usa `10.0.2.2` para llegar a los emuladores Firebase del host; iOS usa `127.0.0.1`. Los tests localizan controles por `testID`/`accessibilityLabel`, no por coordenadas. CI adjunta JUnit, capturas, Logcat y logs Appium. La suite implementa login verificado, vínculo legacy desde SQLite sintética, registro y verificación de correo, restablecimiento de clave, CRUD/filtros, cámara/GPS concedidos/denegados, importación idempotente y aislamiento entre cuentas; Android también corta/reconecta red y reintenta outbox. iOS offline visual queda pendiente. No usa perfiles ni servicios de producción; Appium se intentó en CI, pero ningún job móvil quedó verde.
+La suite CI usa Maestro 2.13.0; WDIO/Appium permanece como fallback no ejecutado. Android se valida en API 36.1 y 37.0; iOS usa Simulator con AutoFill desactivado solo en CI. Cada escenario funcional crea una cuenta sintética verificada y limpia el estado local al iniciar, excepto `login-link`, que instala y valida primero el fixture legacy. Se cubren ambas tareas legacy/estados, CRUD/filtros/importación idempotente, cámara concedida/denegada, ubicación denegada en ambas plataformas, ubicación permitida en Android, offline/sync Android y ciclo registro/verificación/reset. El flujo de ubicación permitido verifica coordenadas simuladas; Firestore solo acepta los campos de sync permitidos por reglas, sin foto ni GPS. Los escenarios Android-only se informan como no aplicables en iOS. Los resultados nuevos aún requieren gates remotos; no equivalen a PASS por definición.
 
-Para depurar: reproducir el caso con pasos y dispositivo/versiones registrados; correlacionar error UI con Logcat y React Native DevTools; guardar logs sin PII; aislar causa; añadir regresión; repetir en la matriz que falló. `test:performance:android` mide tres relanzamientos con 100 tareas y adjunta JSON/JUnit. No hay baseline previo comparable del código; el reporte no afirma mejora ni evalúa todavía una regresión >10%.
+Para depurar: correlacionar el primer comando fallido de JUnit/`commands.json` con captura, jerarquía y logs saneados. `test:performance:maestro:android` siembra 100 documentos en Firestore Emulator, espera su sincronización a SQLCipher y mide tres relanzamientos con modo avión; el flujo cronometrado no crea tareas ni solicita GPS. Es baseline del build actual, no una comparación pre/post ni una afirmación de mejora.
 
-AVD locales objetivo: `U3_API36_1_Pixel2` y `U3_API37_0_Pixel2`. El workflow usa Android API 36.1/37.0 e iOS Simulator en runner macOS. Estado de AVD/emulador local: no verificado en el preflight actual.
+AVD CI objetivo: `U3_API36_1_Pixel2` y `U3_API37_0_Pixel2`. El workflow usa Android API 36.1/37.0 e iOS Simulator en runner macOS. En el preflight local actual, `adb devices -l` no mostró ningún dispositivo; la UI E2E requiere dispatch remoto.
 
 ## 10. CI y publicación
 
-Workflow: `.github/workflows/u3-mobile-ci.yml`, triggers push/PR a `main` y `workflow_dispatch`. Jobs previstos:
+Workflow: `.github/workflows/u3-mobile-ci.yml`. Push y pull request a `main` ejecutan la matriz completa; `u3-evaluacion` usa `workflow_dispatch` para ejecutar gates focales sin lanzar un full gate en cada corrección.
 
-- `quality` en Ubuntu: `npm ci`, Expo install check, typecheck, lint, format, Jest y Rules Emulator.
-- Android API 36.1 y 37.0: build Release, piloto Maestro login/vínculo y artefactos.
-- iOS Simulator en `macos-latest`: build Release, piloto Maestro login/vínculo y artefactos.
+- `quality` corre independiente de E2E.
+- Los builds Release Android e iOS se generan una vez y producen manifiestos con commit, configuración, hash de insumos y SHA-256 del binario. Los tests rechazan un artefacto incompatible.
+- Android ejecuta escenarios en API 36.1/37.0; iOS ejecuta los flujos compatibles.
+- El benchmark Android se ejecuta después de E2E aprobado, con API 36.1.
+- Un job final exige PASS de todos los jobs seleccionados.
 
-La acción Android queda fijada al SHA `a421e43855164a8197daf9d8d40fe71c6996bb0d`. Solo se considera cierre cuando todos los jobs del último commit publicado en `origin/main` están verdes y los artefactos son descargables. Si `origin/main` diverge, publicar la rama `u3-evaluacion`; nunca merge/rebase/force sin la condición autorizada por el plan.
+`workflow_dispatch` selecciona plataforma, escenario, API Android (`all`, `36.1`, `37.0`), estrategia de build y `artifact_run_id` opcional. El hash excluye `e2e/`, por lo que un cambio YAML Maestro puede reutilizar binarios; se verifica manifiesto y SHA antes de instalar. La acción Android permanece fijada al SHA `a421e43855164a8197daf9d8d40fe71c6996bb0d`. El cierre exige dispatch final de matriz completa en el último commit y artifacts descargables; no iniciar Appium.
 
 ## Decisiones de diseño U3 y justificación
 
@@ -277,7 +282,7 @@ Cada decisión incluye elección, necesidad U3, alternativa, motivo, costo/riesg
 - **Alternativa descartada:** SQLite sin cifrar o cifrado de columnas implementado a mano.
 - **Motivo:** SQLCipher cifra la base completa; SecureStore protege la clave sin guardar una base grande en un almacén clave-valor.
 - **Costo/riesgo:** binarios nativos obligatorios, migración delicada y datos irrecuperables si se pierde la clave.
-- **Evidencia/fuente:** suite Jest de fixture/rollback `5/5` PASS; build Android Release y verificación real SQLCipher pendientes por bloqueo local. [Expo SQLite SDK 58](https://docs.expo.dev/versions/v58.0.0/sdk/sqlite/) y [Expo SecureStore SDK 58](https://docs.expo.dev/versions/v58.0.0/sdk/securestore/).
+- **Evidencia/fuente:** suite Jest de fixture/rollback `5/5` PASS. Gate21 Android API36.1/37.0 compiló e instaló Release y migró/consultó el fixture legacy en `login-link`; la versión iOS de Gate21 fue cancelada. Build en dispositivo físico y comprobación directa de `cipher_version` siguen pendientes. [Expo SQLite SDK 58](https://docs.expo.dev/versions/v58.0.0/sdk/sqlite/) y [Expo SecureStore SDK 58](https://docs.expo.dev/versions/v58.0.0/sdk/securestore/).
 
 ### U3-D-05 — Vínculo explícito de cuentas legacy
 
@@ -313,13 +318,13 @@ Cada decisión incluye elección, necesidad U3, alternativa, motivo, costo/riesg
 
 ### U3-D-09 — GitHub Actions Android/iOS con Maestro
 
-- **Estado:** Maestro 2.13.0 pasó Gate18 para Android API36.1/37.0 e iOS; el port de la suite completa está en curso. No ejecutar Appium durante la migración.
+- **Estado:** Gate18 validó solo login/vínculo/logout. Gate21 (`49334010598`, commit `f21cda5`) no aprobó la suite: Android 36.1/37.0 se bloquearon en el diálogo GMS Location Accuracy y el job iOS fue cancelado. La estabilización Maestro está implementada, pero el gate remoto focal y la matriz completa están pendientes. Appium no se ejecuta.
 
 - **Elección/necesidad:** probar API 36.1/37.0 e iOS Simulator con automatización continua, runners separados y artefactos.
 - **Alternativa descartada:** verificación solo manual en Windows o una única versión Android.
 - **Motivo:** Windows local no ejecuta Xcode; runners macOS y Android emulado cubren plataformas solicitadas. Action Android fija por SHA.
 - **Costo/riesgo:** tiempo de build, servicios externos y mantenimiento de runners; iOS depende de la imagen macOS y del runtime disponible.
-- **Evidencia/fuente:** siete runs sin verde. Run `49106966150`: quality PASS; API36.1/37.0 boot timeout e iOS WDIO falla por faltar `@wdio/local-runner`. Se añadió `@wdio/local-runner@10.2.0`; gates locales PASS, E2E CI pendiente. El árbol de auditoría tiene 50 moderadas/0 altas (20/0 sin dev). Context7 no está conectado; se consultaron [upstream #478](https://github.com/ReactiveCircus/android-emulator-runner/issues/478), [upstream #482](https://github.com/ReactiveCircus/android-emulator-runner/issues/482) y [sdkmanager](https://developer.android.com/tools/sdkmanager). Los jobs Android se pinnean localmente a `ubuntu-22.04` como prueba del workaround #478; no validado aún. La acción Android sigue fijada por SHA. [GitHub-hosted runners](https://docs.github.com/actions/reference/runners/github-hosted-runners), [Appium UiAutomator2](https://appium.io/docs/en/latest/quickstart/uiauto2-driver/) y [WDIO Appium Service](https://webdriver.io/docs/appium-service/).
+- **Evidencia/fuente:** Gate21 artifacts `16783610347` y `16780959955` confirman que el primer fallo en ambos Android fue el diálogo GMS, no un fallo de persistencia confirmado; `commands.json` señala la primera aserción fallida. El job iOS fue cancelado. Se consultó documentación oficial de [Expo Location SDK 58](https://docs.expo.dev/versions/latest/sdk/location/) (`mayShowUserSettingsDialog=true` por defecto), [Maestro conditions](https://docs.maestro.dev/maestro-flows/flow-control-and-logic/conditions), [Firestore Emulator REST](https://firebase.google.com/docs/emulator-suite/connect_firestore) y [Firestore `documents:commit`](https://docs.cloud.google.com/firestore/docs/reference/rest/v1/projects.databases.documents/commit). Context7 MCP no estaba conectado. No cambiar lógica GPS productiva ni versiones de dependencias.
 
 ### U3-D-10 — Identificadores y permisos nativos estables
 
@@ -344,9 +349,9 @@ Cada decisión incluye elección, necesidad U3, alternativa, motivo, costo/riesg
 
 - **Elección/necesidad:** portar la suite E2E a Maestro CLI `2.13.0` para Android API 36.1/37.0 e iOS Simulator; no volver a ejecutar Appium.
 - **Alternativa descartada:** seguir invirtiendo en depurar Appium después de repetidos fallos de CI.
-- **Motivo:** Gate18 completó el piloto en las tres plataformas móviles; procede portar la cobertura restante a Maestro antes de cerrar la migración.
+- **Motivo:** Gate18 aprobó solo el piloto login/vínculo/logout; Gate21 falló en Android ante el diálogo GMS Location Accuracy y el job iOS fue cancelado. La cobertura restante se porta a Maestro y necesita gates remotos focales antes de la matriz final.
 - **Costo/riesgo:** la suite Maestro completa aún no tiene paridad; Appium/WDIO y sus configs se conservan hasta que los flujos migrados y el CI pasen. El gate18 cubre solo login/vínculo/logout.
-- **Evidencia/fuente:** run `49284751207`: Quality y Android API36.1/37.0 e iOS PASS; ver CHK-076. Gate16 localizó `hideKeyboard` como único fallo del piloto iOS y Gate17 lo limitó a Android; ver CHK-074/075. [Maestro Flow Control](https://docs.maestro.dev/maestro-flows/flow-control), [Maestro Commands](https://docs.maestro.dev/reference/commands-available).
+- **Evidencia/fuente:** Gate21 run `49334010598`, commit `f21cda5f142384dcfae62a0626e993709aeb0ef2`: Quality PASS; ambos Android fallaron en la primera aserción posterior a guardar una tarea y muestran el diálogo GMS en captura/jerarquía; iOS fue `cancelled`. La nueva suite y workflow están implementados localmente; CI aún pendiente. Ver CHK-077. Fuentes: [Maestro conditions](https://docs.maestro.dev/maestro-flows/flow-control-and-logic/conditions), [Expo Location SDK 58](https://docs.expo.dev/versions/latest/sdk/location/) y [Firestore Emulator REST](https://firebase.google.com/docs/emulator-suite/connect_firestore).
 
 ### U3-D-13 — Tráfico HTTP solo en builds con Firebase Emulator
 

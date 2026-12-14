@@ -1,7 +1,10 @@
 appId: com.sebastianm69.eva2todo
 name: Request password reset and stop for host OOB handling
 ---
-- launchApp
+- launchApp:
+    clearState: true
+    permissions:
+      all: deny
 - extendedWaitUntil:
     visible:
       id: auth-email

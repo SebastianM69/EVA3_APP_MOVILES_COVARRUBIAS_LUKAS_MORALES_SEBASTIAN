@@ -21,7 +21,9 @@ name: Camera allowed preview and denied state
 - tapOn: Cancelar
 - launchApp:
     permissions:
+      all: deny
       camera: deny
+      location: allow
 - extendedWaitUntil:
     visible:
       id: auth-logout
@@ -53,10 +55,28 @@ name: Camera allowed preview and denied state
 - tapOn:
     id: task-create-submit
 - extendedWaitUntil:
+    visible:
+      textRegex: 'For a better experience, your device will need to use Location Accuracy|Cambiar Maestro camera denied task a completada'
+    timeout: 30000
+- runFlow:
+    file: subflows/resolve-location-accuracy.yaml
+    env:
+      LOCATION_ACCURACY_ACTION: No thanks
+- extendedWaitUntil:
     visible: Cambiar Maestro camera denied task a completada
     timeout: 30000
 - assertVisible: Cambiar Maestro camera denied task a completada
+- tapOn:
+    id: sync-now
+- extendedWaitUntil:
+    visible: Sincronizado
+    timeout: 60000
+- assertVisible: Sincronizado
 - takeScreenshot: camera/denied-task-saved-without-photo
+- tapOn: Editar tarea Maestro camera denied task
+- assertVisible: Sin foto
+- takeScreenshot: camera/denied-task-has-no-photo
+- tapOn: Cancelar
 - tapOn:
     id: auth-logout
 - extendedWaitUntil:

@@ -38,9 +38,12 @@ if (ACTION === 'start') {
     taskCount: 100,
     runsMs: benchmark.runsMs,
     medianMs: sortedRunsMs[1],
+    database: 'SQLCipher',
+    networkMode: 'airplane-mode',
+    gpsScope: 'not-invoked-by-flow',
     measurement:
-      'tiempo desde launchApp de Maestro hasta que la tarjeta Perf 100 resulta visible',
-    note: 'Baseline de tres relanzamientos del build actual; no es una comparación de código pre/post ni una afirmación de mejora.',
+      'tiempo desde launchApp de Maestro hasta que la tarea Perf 100 es visible, con 100 tareas ya sincronizadas y el emulador en modo avión',
+    note: 'Las tareas se sincronizan antes de medir; el flujo cronometrado solo relanza la lista y no abre el formulario de guardado, donde se solicita GPS. Baseline del build actual, no comparación pre/post ni afirmación de mejora.',
   };
   output.maestroPerformance.result = result;
   console.log('MAESTRO_PERFORMANCE_JSON:' + JSON.stringify(result));

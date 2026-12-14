@@ -2,9 +2,12 @@
 set -euo pipefail
 
 api_level="${1:?Pass the Android API level as the first argument}"
-runner_temp="${RUNNER_TEMP:?RUNNER_TEMP is required}"
-step_summary="${GITHUB_STEP_SUMMARY:?GITHUB_STEP_SUMMARY is required}"
+scenario="${2:-${MAESTRO_SCENARIO:-all}}"
+runner_temp="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
+step_summary="${GITHUB_STEP_SUMMARY:-/dev/null}"
+apk_path="${ANDROID_APK_PATH:-android/app/build/outputs/apk/release/app-release.apk}"
 maestro_log="$runner_temp/android-maestro.log"
+maestro_sanitized_log="$runner_temp/android-maestro-sanitized.log"
 
 redact_auth_log() {
   sed -E \
@@ -13,6 +16,8 @@ redact_auth_log() {
     -e 's#oobCode=[^&[:space:]]+#oobCode=[REDACTED]#g' \
     -e 's#idToken=[^&[:space:]]+#idToken=[REDACTED]#g' \
     -e 's#refreshToken=[^&[:space:]]+#refreshToken=[REDACTED]#g' \
+    -e 's#newPassword=[^&[:space:]]+#newPassword=[REDACTED]#g' \
+    -e 's#Bearer[[:space:]]+[^[:space:]]+#Bearer [REDACTED]#g' \
     -e 's#Inputting text:.*#Inputting text: [REDACTED]#g' \
     -e 's#[[:alnum:]._%+-]+@example\.test#[TEST_EMAIL]#g' \
     "$1"
@@ -65,44 +70,25 @@ capture_android_js_logcat() {
 trap capture_android_js_logcat EXIT
 
 mkdir -p artifacts
-adb emu geo fix -70.66 -33.45
-adb install android/app/build/outputs/apk/release/app-release.apk
-
-set +e
-MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_DRIVER_STARTUP_TIMEOUT=180000 \
-  npm run test:e2e:maestro:android > "$maestro_log" 2>&1
-test_status=$?
-set -e
-
-sanitized_log="$runner_temp/android-maestro-sanitized.log"
-redact_auth_log "$maestro_log" > "$sanitized_log"
-if [ "$test_status" -ne 0 ]; then
-  {
-    echo '### Maestro Android E2E suite failure'
-    echo 'Last 100 lines (Auth Emulator codes redacted):'
-    echo '```text'
-    tail -n 100 "$sanitized_log"
-    echo '```'
-  } >> "$step_summary"
-  error_detail="$(grep -Ei 'Error:|failed|failure|timeout|assertion|not found|Unable|Exception' "$sanitized_log" | tail -n 5 | paste -sd ' | ' - | cut -c1-700 || true)"
-  error_detail="${error_detail//'%'/'%25'}"
-  error_detail="${error_detail//$'\r'/'%0D'}"
-  error_detail="${error_detail//$'\n'/'%0A'}"
-  error_detail="${error_detail//'::'/'%3A%3A'}"
-  if [ -z "$error_detail" ]; then error_detail="Exit code $test_status; inspect the step summary."; fi
-  echo "::error title=Maestro Android E2E suite failed::$error_detail"
-  exit "$test_status"
+if [ ! -f "$apk_path" ]; then
+  echo "::error title=Android APK missing::No release APK at $apk_path."
+  exit 1
+fi
+if [ "$scenario" = 'performance' ] && [ "$api_level" != '36.1' ]; then
+  echo "::error title=Unsupported benchmark API::Performance runs on Android API 36.1; received $api_level."
+  exit 1
 fi
 
-echo 'Maestro Android E2E suite: PASS' >> "$step_summary"
+export ANDROID_API_LEVEL="$api_level"
+export MOBILE_BUILD_MANIFEST="${MOBILE_BUILD_MANIFEST:-}"
+adb emu geo fix -70.66 -33.45
+adb install -r "$apk_path"
 
-if [ "$api_level" = '36.1' ]; then
-  # CI uses a throwaway emulator; reset its app data for a clean performance dataset.
-  adb shell pm clear com.sebastianm69.eva2todo
+if [ "$scenario" = 'performance' ]; then
   performance_log="$runner_temp/android-performance.log"
   performance_sanitized_log="$runner_temp/android-performance-sanitized.log"
   set +e
-  MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_DRIVER_STARTUP_TIMEOUT=180000 \
+  MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_DISABLE_UPDATE_CHECK=true MAESTRO_DRIVER_STARTUP_TIMEOUT=180000 \
     npm run test:performance:maestro:android > "$performance_log" 2>&1
   performance_status=$?
   set -e
@@ -115,8 +101,41 @@ if [ "$api_level" = '36.1' ]; then
       tail -n 100 "$performance_sanitized_log"
       echo '```'
     } >> "$step_summary"
-    tail -n 100 "$performance_sanitized_log" >&2
+    error_detail="$(grep -Ei 'Error:|failed|failure|timeout|assertion|not found|Unable|Exception' "$performance_sanitized_log" | tail -n 5 | paste -sd ' | ' - | cut -c1-700 || true)"
+    error_detail="${error_detail//'%'/'%25'}"
+    error_detail="${error_detail//$'\r'/'%0D'}"
+    error_detail="${error_detail//$'\n'/'%0A'}"
+    error_detail="${error_detail//'::'/'%3A%3A'}"
+    if [ -z "$error_detail" ]; then error_detail="Exit code $performance_status; inspect the step summary and Maestro artifacts."; fi
+    echo "::error title=Maestro Android performance failed::$error_detail"
     exit "$performance_status"
   fi
   echo 'Maestro Android performance benchmark: PASS' >> "$step_summary"
+  exit 0
 fi
+
+set +e
+MAESTRO_CLI_NO_ANALYTICS=1 MAESTRO_DISABLE_UPDATE_CHECK=true MAESTRO_DRIVER_STARTUP_TIMEOUT=180000 \
+  MAESTRO_SCENARIO="$scenario" npm run test:e2e:maestro:android > "$maestro_log" 2>&1
+suite_status=$?
+set -e
+redact_auth_log "$maestro_log" > "$maestro_sanitized_log"
+if [ "$suite_status" -ne 0 ]; then
+  {
+    echo "### Maestro Android scenario '$scenario' failure (API $api_level)"
+    echo 'Last 100 lines (Auth Emulator codes redacted):'
+    echo '```text'
+    tail -n 100 "$maestro_sanitized_log"
+    echo '```'
+  } >> "$step_summary"
+  error_detail="$(grep -Ei 'Error:|failed|failure|timeout|assertion|not found|Unable|Exception' "$maestro_sanitized_log" | tail -n 5 | paste -sd ' | ' - | cut -c1-700 || true)"
+  error_detail="${error_detail//'%'/'%25'}"
+  error_detail="${error_detail//$'\r'/'%0D'}"
+  error_detail="${error_detail//$'\n'/'%0A'}"
+  error_detail="${error_detail//'::'/'%3A%3A'}"
+  if [ -z "$error_detail" ]; then error_detail="Exit code $suite_status; inspect the step summary and Maestro artifacts."; fi
+  echo "::error title=Maestro Android scenario failed::$error_detail"
+  exit "$suite_status"
+fi
+
+echo "Maestro Android scenario '$scenario' (API $api_level): PASS" >> "$step_summary"

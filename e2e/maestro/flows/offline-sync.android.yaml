@@ -21,6 +21,14 @@ onFlowComplete:
 - tapOn:
     id: task-create-submit
 - extendedWaitUntil:
+    visible:
+      textRegex: 'For a better experience, your device will need to use Location Accuracy|Cambiar Maestro offline task a completada'
+    timeout: 30000
+- runFlow:
+    file: subflows/resolve-location-accuracy.yaml
+    env:
+      LOCATION_ACCURACY_ACTION: No thanks
+- extendedWaitUntil:
     visible: Cambiar Maestro offline task a completada
     timeout: 30000
 - assertVisible: Cambiar Maestro offline task a completada
@@ -35,6 +43,7 @@ onFlowComplete:
 - extendedWaitUntil:
     visible: Sincronizado
     timeout: 60000
+- assertVisible: Sincronizado
 - extendedWaitUntil:
     visible: Cambiar Maestro offline task a completada
     timeout: 30000

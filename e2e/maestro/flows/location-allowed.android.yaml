@@ -1,0 +1,49 @@
+appId: com.sebastianm69.eva2todo
+name: Save and sync a task with location enabled
+---
+- runFlow: subflows/firebase-login.yaml
+- setPermissions:
+    permissions:
+      location: allow
+- tapOn:
+    id: task-create
+- tapOn:
+    text: Título
+- inputText: Maestro GPS allowed
+- tapOn:
+    text: Descripción
+- inputText: Coordenadas simuladas del emulador Android.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- tapOn:
+    id: task-create-submit
+- extendedWaitUntil:
+    visible:
+      textRegex: 'For a better experience, your device will need to use Location Accuracy|Cambiar Maestro GPS allowed a completada'
+    timeout: 30000
+- runFlow:
+    file: subflows/resolve-location-accuracy.yaml
+    env:
+      LOCATION_ACCURACY_ACTION: Turn on
+- extendedWaitUntil:
+    visible: Cambiar Maestro GPS allowed a completada
+    timeout: 30000
+- assertVisible: Cambiar Maestro GPS allowed a completada
+- assertVisible:
+    textRegex: 'Ubicación de Maestro GPS allowed: Ubicación: -33\.45[0-9]*, -70\.66[0-9]*'
+- tapOn:
+    id: sync-now
+- extendedWaitUntil:
+    visible: Sincronizado
+    timeout: 60000
+- assertVisible: Sincronizado
+- takeScreenshot: location/task-saved-with-location
+- tapOn:
+    id: auth-logout
+- extendedWaitUntil:
+    visible:
+      id: auth-email
+    timeout: 30000

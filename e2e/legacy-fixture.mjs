@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { access, copyFile, mkdir } from 'node:fs/promises';
 import { constants as fsConstants } from 'node:fs';
@@ -14,6 +14,10 @@ export function createLegacyDatabase(databasePath, email, password) {
   const salt = randomBytes(16).toString('hex');
   const passwordHash = createHash('sha256')
     .update(salt + password)
+    .digest('hex');
+  const otherSalt = randomBytes(16).toString('hex');
+  const otherPasswordHash = createHash('sha256')
+    .update(otherSalt + randomBytes(24).toString('base64url'))
     .digest('hex');
 
   try {
@@ -58,7 +62,19 @@ export function createLegacyDatabase(databasePath, email, password) {
       );
     database
       .prepare(
-        'INSERT INTO tareas (id, usuario_id, titulo, descripcion, completada, creada_en) VALUES (?, ?, ?, ?, ?, ?)',
+        'INSERT INTO usuarios (id, nombre, correo, clave_hash, salt, creado_en) VALUES (?, ?, ?, ?, ?, ?)',
+      )
+      .run(
+        8,
+        'Legacy Other User',
+        `legacy-other-${randomUUID()}@example.test`,
+        otherPasswordHash,
+        otherSalt,
+        '2026-12-01T11:00:00.000Z',
+      );
+    database
+      .prepare(
+        'INSERT INTO tareas (id, usuario_id, titulo, descripcion, completada, latitud, longitud, creada_en) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
       )
       .run(
         21,
@@ -66,6 +82,8 @@ export function createLegacyDatabase(databasePath, email, password) {
         'Legacy E2E task',
         'Migrada antes de vincular Firebase',
         0,
+        -33.45,
+        -70.66,
         '2026-12-02T10:00:00.000Z',
       );
     database
@@ -79,6 +97,18 @@ export function createLegacyDatabase(databasePath, email, password) {
         'Debe conservarse durante el vínculo',
         1,
         '2026-12-03T10:00:00.000Z',
+      );
+    database
+      .prepare(
+        'INSERT INTO tareas (id, usuario_id, titulo, descripcion, completada, creada_en) VALUES (?, ?, ?, ?, ?, ?)',
+      )
+      .run(
+        23,
+        8,
+        'Legacy E2E other-user task',
+        'No debe migrarse a la cuenta vinculada',
+        0,
+        '2026-12-04T10:00:00.000Z',
       );
   } finally {
     database.close();

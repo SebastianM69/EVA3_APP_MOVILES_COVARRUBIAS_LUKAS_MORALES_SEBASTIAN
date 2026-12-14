@@ -1463,3 +1463,15 @@ Autorización expresa del usuario para iniciar la etapa de implementación.
 - **Decisión:** iniciar el port completo a Maestro. Mantener Appium/WDIO sin ejecución ni borrado hasta pasar los flujos portados, sus checks y CI.
 - **Evidencia:** run y artifacts publicados en GitHub Actions; revisión de artifacts de cobertura completa sigue pendiente.
 - **Fuentes:** [Maestro Flows](https://docs.maestro.dev/maestro-flows), [Maestro CLI](https://docs.maestro.dev/cli/installation).
+
+## CHK-077 — Gate21: causa confirmada y estabilización Maestro
+
+- **Fecha:** 2026-12-14.
+- **Run:** `49334010598`; commit base `f21cda5f142384dcfae62a0626e993709aeb0ef2`; rama `u3-evaluacion`.
+- **Artifacts revisados:** Android API36.1 `16783610347`; Android API37.0 `16780959955`.
+- **Resultado real:** Quality PASS. Ambos APK Release se compilaron e instalaron; `login-link` pasó en ambos. `tasks-crud-import` falló en la primera aserción de la tarea, comando 26; capturas y jerarquía muestran el diálogo nativo de Google Play Services Location Accuracy. iOS job `cancelled`; no hay resultado iOS PASS.
+- **Causa confirmada:** `expo-location@~58.0.24` usa `mayShowUserSettingsDialog=true` por defecto. El diálogo del sistema bloqueaba el formulario; Gate21 no aporta evidencia de error SQLite/Firestore. No se cambia `src/features/location/ubicacion.ts` ni lógica productiva.
+- **Cambios locales:** diálogo GMS manejado por subflujo condicional y botones explícitos; tests aislados por cuentas; fixture legacy verifica dos tareas, estados, coordenada y exclusión de otro usuario; Firestore remote contract; benchmark con 100 docs sembrados en emulator/sin GPS durante relanzamiento; builds separados con hash/manifiesto y dispatch por escenario/API.
+- **Verificación local:** `npm run lint`, `node --check` de scripts, `bash -n` sobre scripts shell normalizados a LF y `npm run format:check -- --end-of-line auto` PASS. Smoke Auth/Firestore Emulator con `seedPerformanceTasks` y `assertRemoteTaskContract`: `FIXTURE_OK 100 100`. No ADB device conectado; Maestro CLI `2.13.0` en esta shell Windows emite error `ulimit -n` y no se ejecutó UI E2E. `actionlint` no está instalado. No se ejecutó build local ni gate CI de los nuevos cambios.
+- **Fuentes oficiales:** [Expo Location SDK 58](https://docs.expo.dev/versions/latest/sdk/location/), [Maestro Conditions](https://docs.maestro.dev/maestro-flows/flow-control-and-logic/conditions), [Maestro launchApp](https://docs.maestro.dev/reference/commands-available/launchapp), [Firestore Emulator REST](https://firebase.google.com/docs/emulator-suite/connect_firestore), [Firestore commit](https://docs.cloud.google.com/firestore/docs/reference/rest/v1/projects.databases.documents/commit).
+- **Siguiente paso:** publicar el conjunto consolidado en `u3-evaluacion`, ejecutar `workflow_dispatch` focal primero en API36.1, repetir aprobado, API37, iOS y benchmark; full matrix solo al final. Appium sigue sin ejecutar.

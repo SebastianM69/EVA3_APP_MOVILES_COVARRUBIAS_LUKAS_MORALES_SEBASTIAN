@@ -2,6 +2,7 @@ appId: com.sebastianm69.eva2todo
 name: Task CRUD, filters, and idempotent API import
 ---
 - runFlow: subflows/firebase-login.yaml
+- assertVisible: Sin tareas por ahora.
 - tapOn:
     id: task-create
 - tapOn:
@@ -18,6 +19,14 @@ name: Task CRUD, filters, and idempotent API import
 - tapOn:
     id: task-create-submit
 - extendedWaitUntil:
+    visible:
+      textRegex: 'For a better experience, your device will need to use Location Accuracy|Cambiar Maestro CRUD task a completada'
+    timeout: 30000
+- runFlow:
+    file: subflows/resolve-location-accuracy.yaml
+    env:
+      LOCATION_ACCURACY_ACTION: No thanks
+- extendedWaitUntil:
     visible: Cambiar Maestro CRUD task a completada
     timeout: 30000
 - assertVisible: Cambiar Maestro CRUD task a completada
@@ -29,7 +38,6 @@ name: Task CRUD, filters, and idempotent API import
 - tapOn:
     text: 'Filtrar tareas: Pendientes'
 - assertNotVisible: Cambiar Maestro CRUD task a pendiente
-- assertVisible: Cambiar Legacy E2E task a completada
 - tapOn:
     text: 'Filtrar tareas: Completadas'
 - assertVisible: Cambiar Maestro CRUD task a pendiente
@@ -79,6 +87,12 @@ name: Task CRUD, filters, and idempotent API import
     timeout: 30000
 - assertVisible: No hay tareas nuevas para importar.
 - takeScreenshot: tasks/import-idempotent
+- tapOn:
+    id: sync-now
+- extendedWaitUntil:
+    visible: Sincronizado
+    timeout: 60000
+- assertVisible: Sincronizado
 - tapOn:
     id: auth-logout
 - extendedWaitUntil:

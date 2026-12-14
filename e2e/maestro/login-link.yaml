@@ -1,7 +1,9 @@
 appId: com.sebastianm69.eva2todo
 name: Login, link legacy profile, and logout
 ---
-- launchApp
+- launchApp:
+    permissions:
+      all: deny
 - extendedWaitUntil:
     visible:
       id: auth-email
@@ -50,10 +52,12 @@ name: Login, link legacy profile, and logout
     timeout: 30000
 - tapOn:
     text: 'Filtrar tareas: Completadas'
+- assertNotVisible: Cambiar Legacy E2E other-user task a completada
 - assertVisible: Cambiar Legacy E2E second a pendiente
 - tapOn:
     text: 'Filtrar tareas: Pendientes'
 - assertVisible: Cambiar Legacy E2E task a completada
+- assertVisible: 'Ubicación de Legacy E2E task: Ubicación: -33.45000, -70.66000'
 - tapOn:
     id: sync-now
 - extendedWaitUntil:

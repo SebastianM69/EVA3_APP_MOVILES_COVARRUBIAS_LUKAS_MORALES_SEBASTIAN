@@ -48,6 +48,12 @@ name: Save a task without denied location permission
     visible: 'Ubicación de Maestro GPS denied: Sin ubicación registrada'
     timeout: 30000
 - assertVisible: 'Ubicación de Maestro GPS denied: Sin ubicación registrada'
+- tapOn:
+    id: sync-now
+- extendedWaitUntil:
+    visible: Sincronizado
+    timeout: 60000
+- assertVisible: Sincronizado
 - takeScreenshot: location/task-saved-without-location
 - tapOn:
     id: auth-logout

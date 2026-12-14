@@ -1,7 +1,10 @@
 appId: com.sebastianm69.eva2todo
 name: Sign in with reset password and verify empty account
 ---
-- launchApp
+- launchApp:
+    clearState: true
+    permissions:
+      all: deny
 - extendedWaitUntil:
     visible:
       id: auth-email

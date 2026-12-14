@@ -1,7 +1,11 @@
 appId: com.sebastianm69.eva2todo
 name: Sign in with the linked Firebase profile
 ---
-- launchApp
+- launchApp:
+    clearState: true
+    permissions:
+      all: deny
+      location: allow
 - extendedWaitUntil:
     visible:
       id: auth-email
