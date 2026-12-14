@@ -28,7 +28,11 @@ name: Login, link legacy profile, and logout
 - tapOn:
     id: legacy-password
 - inputText: ${MAESTRO_E2E_LEGACY_PASSWORD}
-- hideKeyboard
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
 - extendedWaitUntil:
     visible:
       id: auth-link-submit
