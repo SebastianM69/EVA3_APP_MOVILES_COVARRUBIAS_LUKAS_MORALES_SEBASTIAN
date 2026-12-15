@@ -552,6 +552,19 @@ jobs:
           path: artifacts/mobile-build
       - name: Verify APK compatibility
         run: node scripts/mobile-build-artifact.mjs verify android artifacts/mobile-build/app-release.apk artifacts/mobile-build
+      - name: Prepare benchmark storage and subflow
+        shell: bash
+        run: |
+          AVD_DIR="$HOME/.android/avd"
+          mkdir -p "$AVD_DIR"
+          df -h "$AVD_DIR" "$GITHUB_WORKSPACE" "$RUNNER_TEMP" | tee artifacts/runner-disk-space.txt
+          FREE_KIB="$(df -Pk "$AVD_DIR" | awk 'NR == 2 { print $4 }')"
+          if (( FREE_KIB < 4096 * 1024 )); then
+            echo '::error::Runner has less than 4096 MiB available for the benchmark AVD.'
+            exit 1
+          fi
+          # Resolve the benchmark's relative login subflow without editing its flow.
+          ln -s ../flows/subflows e2e/maestro/performance/subflows
       - uses: actions/cache@v5
         with:
           path: ~/.maestro
@@ -574,13 +587,17 @@ jobs:
           profile: pixel_2
           ram-size: 2048M
           heap-size: 512M
+          disk-size: 4096M
           arch: x86_64
           target: google_apis
           emulator-boot-timeout: 1200
           emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot
           pre-emulator-launch-script: bash scripts/capture-android-emulator.sh
           disable-animations: true
-          script: bash scripts/run-android-emulator-tests.sh 36.1 performance
+          script: |
+            adb shell df -h /data > artifacts/android-data-space.txt
+            cat artifacts/android-data-space.txt
+            bash scripts/run-android-emulator-tests.sh 36.1 performance
       - name: Sanitize benchmark evidence
         if: always()
         run: |
