@@ -1,0 +1,45 @@
+appId: com.sebastianm69.eva2todo
+name: Register account and stop before email verification
+---
+- launchApp:
+    clearState: true
+    permissions:
+      all: deny
+- extendedWaitUntil:
+    visible:
+      id: auth-email
+    timeout: 30000
+- tapOn:
+    id: auth-register-link
+- tapOn:
+    id: auth-register-name
+- inputText: Maestro Auth E2E
+- tapOn:
+    id: auth-register-email
+- inputText: ${MAESTRO_AUTH_EMAIL}
+- tapOn:
+    id: auth-register-password
+- inputText: ${MAESTRO_AUTH_PASSWORD}
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- tapOn:
+    id: auth-register-submit
+- runFlow:
+    when:
+      platform: iOS
+      visible: Not Now
+    commands:
+      - tapOn: Not Now
+- extendedWaitUntil:
+    visible:
+      id: auth-resend-verification
+    timeout: 45000
+- assertVisible:
+    id: auth-verify-email
+- assertNotVisible:
+    id: sync-status
+- takeScreenshot: auth/registered-unverified
+# Host runner applies the VERIFY_EMAIL OOB code before auth-verify.yaml.

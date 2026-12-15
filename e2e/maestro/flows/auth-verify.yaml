@@ -1,0 +1,24 @@
+appId: com.sebastianm69.eva2todo
+name: Apply verified email and confirm empty account
+---
+# Run after the host runner applies the VERIFY_EMAIL OOB code to MAESTRO_AUTH_EMAIL.
+- extendedWaitUntil:
+    visible:
+      id: auth-verify-email
+    timeout: 45000
+- tapOn:
+    id: auth-verify-email
+- extendedWaitUntil:
+    visible: Sincronizado
+    timeout: 60000
+- assertVisible: Sin tareas por ahora.
+- assertNotVisible: Cambiar Legacy E2E task a completada
+- assertNotVisible:
+    id: auth-resend-verification
+- takeScreenshot: auth/email-verified-empty-account
+- tapOn:
+    id: auth-logout
+- extendedWaitUntil:
+    visible:
+      id: auth-email
+    timeout: 30000

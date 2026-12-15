@@ -1,0 +1,65 @@
+appId: com.sebastianm69.eva2todo
+name: Save a task without denied location permission
+---
+- runFlow: subflows/firebase-login.yaml
+- launchApp:
+    permissions:
+      location: deny
+- assertVisible:
+    id: auth-logout
+- tapOn:
+    id: task-create
+- tapOn:
+    text: Título
+- inputText: Maestro GPS denied
+- tapOn:
+    text: Descripción
+- inputText: No debe guardar coordenadas.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- tapOn:
+    id: task-create-submit
+- extendedWaitUntil:
+    visible: "Don't allow|Don't Allow|Don’t Allow|La tarea se guardó sin ubicación porque el permiso de ubicación está denegado."
+    timeout: 30000
+- runFlow:
+    when:
+      visible: "Don't allow|Don't Allow|Don’t Allow"
+    commands:
+      - tapOn:
+          text: "Don't allow|Don't Allow|Don’t Allow"
+- extendedWaitUntil:
+    visible: La tarea se guardó sin ubicación porque el permiso de ubicación está denegado.
+    timeout: 30000
+- assertVisible: La tarea se guardó sin ubicación porque el permiso de ubicación está denegado.
+- takeScreenshot: location/denied-alert
+- runFlow:
+    when:
+      visible: Aceptar
+    commands:
+      - tapOn: Aceptar
+- runFlow:
+    when:
+      visible: Abrir ajustes
+    commands:
+      - tapOn: Cancelar
+- extendedWaitUntil:
+    visible: 'Ubicación de Maestro GPS denied: Sin ubicación registrada'
+    timeout: 30000
+- assertVisible: 'Ubicación de Maestro GPS denied: Sin ubicación registrada'
+- tapOn:
+    id: sync-now
+- extendedWaitUntil:
+    visible: Sincronizado
+    timeout: 60000
+- assertVisible: Sincronizado
+- takeScreenshot: location/task-saved-without-location
+- tapOn:
+    id: auth-logout
+- extendedWaitUntil:
+    visible:
+      id: auth-email
+    timeout: 30000

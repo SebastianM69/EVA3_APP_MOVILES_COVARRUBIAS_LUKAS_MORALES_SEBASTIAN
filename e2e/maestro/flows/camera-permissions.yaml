@@ -1,0 +1,86 @@
+appId: com.sebastianm69.eva2todo
+name: Camera allowed preview and denied state
+---
+- runFlow: subflows/firebase-login.yaml
+- setPermissions:
+    permissions:
+      camera: allow
+- tapOn:
+    id: task-create
+- tapOn:
+    id: task-camera
+- extendedWaitUntil:
+    visible:
+      id: task-camera-capture
+    timeout: 30000
+- assertVisible:
+    id: task-camera-capture
+- takeScreenshot: camera/allowed-preview
+- tapOn:
+    id: task-camera-cancel
+- tapOn: Cancelar
+- launchApp:
+    permissions:
+      all: deny
+      camera: deny
+      location: allow
+- extendedWaitUntil:
+    visible:
+      id: auth-logout
+    timeout: 45000
+- tapOn:
+    id: task-create
+- tapOn:
+    id: task-camera
+- extendedWaitUntil:
+    visible:
+      id: task-camera-permission-denied
+    timeout: 30000
+- assertVisible:
+    id: task-camera-permission-denied
+- takeScreenshot: camera/denied-state
+- tapOn:
+    id: task-camera-cancel
+- tapOn:
+    text: Título
+- inputText: Maestro camera denied task
+- tapOn:
+    text: Descripción
+- inputText: Guardada sin foto por falta de permiso.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- tapOn:
+    id: task-create-submit
+- extendedWaitUntil:
+    visible:
+      text: '[\s\S]*For a better experience,\s+your device\s+will need to use Location Accuracy\s*[\s\S]*|[\s\S]*Cambiar Maestro camera denied task a completada[\s\S]*'
+    timeout: 30000
+- runFlow:
+    file: subflows/resolve-location-accuracy.yaml
+    env:
+      LOCATION_ACCURACY_ACTION: No thanks
+      LOCATION_ACCURACY_BUTTON_ID: 'android:id/button2'
+- extendedWaitUntil:
+    visible: Cambiar Maestro camera denied task a completada
+    timeout: 30000
+- assertVisible: Cambiar Maestro camera denied task a completada
+- tapOn:
+    id: sync-now
+- extendedWaitUntil:
+    visible: Sincronizado
+    timeout: 60000
+- assertVisible: Sincronizado
+- takeScreenshot: camera/denied-task-saved-without-photo
+- tapOn: Editar tarea Maestro camera denied task
+- assertVisible: Sin foto
+- takeScreenshot: camera/denied-task-has-no-photo
+- tapOn: Cancelar
+- tapOn:
+    id: auth-logout
+- extendedWaitUntil:
+    visible:
+      id: auth-email
+    timeout: 30000

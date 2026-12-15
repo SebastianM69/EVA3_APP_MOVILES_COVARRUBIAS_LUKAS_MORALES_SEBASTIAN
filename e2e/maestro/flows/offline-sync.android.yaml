@@ -1,0 +1,58 @@
+appId: com.sebastianm69.eva2todo
+name: Android offline create, sync error, and reconnect
+onFlowComplete:
+  - setAirplaneMode: disabled
+---
+- runFlow: subflows/firebase-login.yaml
+- setAirplaneMode: enabled
+- tapOn:
+    id: task-create
+- tapOn:
+    text: Título
+- inputText: Maestro offline task
+- tapOn:
+    text: Descripción
+- inputText: Se sincroniza al recuperar la red.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- tapOn:
+    id: task-create-submit
+- extendedWaitUntil:
+    visible:
+      text: '[\s\S]*For a better experience,\s+your device\s+will need to use Location Accuracy\s*[\s\S]*|[\s\S]*Cambiar Maestro offline task a completada[\s\S]*'
+    timeout: 30000
+- runFlow:
+    file: subflows/resolve-location-accuracy.yaml
+    env:
+      LOCATION_ACCURACY_ACTION: No thanks
+      LOCATION_ACCURACY_BUTTON_ID: 'android:id/button2'
+- extendedWaitUntil:
+    visible: Cambiar Maestro offline task a completada
+    timeout: 30000
+- assertVisible: Cambiar Maestro offline task a completada
+- extendedWaitUntil:
+    visible: No se pudo sincronizar. Intenta nuevamente.
+    timeout: 45000
+- assertVisible: No se pudo sincronizar. Intenta nuevamente.
+- takeScreenshot: offline/saved-with-sync-error
+- setAirplaneMode: disabled
+- tapOn:
+    id: sync-now
+- extendedWaitUntil:
+    visible: Sincronizado
+    timeout: 60000
+- assertVisible: Sincronizado
+- extendedWaitUntil:
+    visible: Cambiar Maestro offline task a completada
+    timeout: 30000
+- assertVisible: Cambiar Maestro offline task a completada
+- takeScreenshot: offline/reconnected-and-synced
+- tapOn:
+    id: auth-logout
+- extendedWaitUntil:
+    visible:
+      id: auth-email
+    timeout: 30000

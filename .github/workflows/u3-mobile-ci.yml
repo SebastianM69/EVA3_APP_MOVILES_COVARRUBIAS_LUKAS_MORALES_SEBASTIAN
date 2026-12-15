@@ -2,10 +2,44 @@ name: U3 Mobile CI
 
 on:
   push:
-    branches: [main, u3-evaluacion]
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      platform:
+        description: Platform to diagnose
+        type: choice
+        options: [all, android, ios]
+        default: all
+      scenario:
+        description: Test scenario to diagnose
+        type: choice
+        options:
+          - all
+          - login-link
+          - tasks-crud-import
+          - camera-permissions
+          - location-denied
+          - location-allowed
+          - offline-sync
+          - auth
+          - performance
+        default: all
+      android_api:
+        description: Android API level for focused validation
+        type: choice
+        options: [all, '36.1', '37.0']
+        default: all
+      build_strategy:
+        description: Rebuild binaries or reuse a compatible cached/prior artifact
+        type: choice
+        options: [reuse, rebuild]
+        default: reuse
+      artifact_run_id:
+        description: Optional prior workflow run ID containing a compatible platform artifact
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -20,6 +54,9 @@ env:
   EXPO_PUBLIC_FIREBASE_PROJECT_ID: demo-eva2-rules
   EXPO_PUBLIC_FIREBASE_APP_ID: 1:123:web:demo
   EXPO_PUBLIC_USE_FIREBASE_EMULATORS: 'true'
+  MAESTRO_VERSION: 2.13.0
+  MAESTRO_CLI_NO_ANALYTICS: '1'
+  MAESTRO_DISABLE_UPDATE_CHECK: 'true'
 
 jobs:
   quality:
@@ -37,21 +74,6 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
-      - uses: actions/cache@v5
-        with:
-          path: ~/.maestro
-          key: maestro-cli-${{ runner.os }}-2.13.0
-      - name: Install Maestro CLI
-        env:
-          MAESTRO_VERSION: 2.13.0
-          MAESTRO_CLI_NO_ANALYTICS: '1'
-        shell: bash
-        run: |
-          if [ ! -x "$HOME/.maestro/bin/maestro" ]; then
-            curl -fsSL "https://get.maestro.mobile.dev" | bash
-          fi
-          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
-          "$HOME/.maestro/bin/maestro" --version
       - run: npm ci
       - run: npx expo install --check
       - run: npm run typecheck
@@ -61,20 +83,16 @@ jobs:
       - run: npm run audit:security
       - run: npm run test:security
 
-  android:
-    name: Android API ${{ matrix.api-level }} / Maestro E2E
+  android-build:
+    name: Android release binary
+    if: github.event_name != 'workflow_dispatch' || inputs.platform != 'ios'
+    permissions:
+      contents: read
+      actions: read
     runs-on: ubuntu-22.04
     timeout-minutes: 90
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - api-level: '36.1'
-            avd-name: U3_API36_1_Pixel2
-            profile: pixel_2
-          - api-level: '37.0'
-            avd-name: U3_API37_0_Pixel2
-            profile: pixel_2
+    outputs:
+      input-hash: ${{ steps.inputs.outputs.hash }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -86,233 +104,195 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-      - name: Enable KVM or TCG fallback for Android emulator
-        shell: bash
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-          if [ -e /dev/kvm ] && [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
-            echo 'Android VM acceleration: /dev/kvm is accessible.' | tee -a "$GITHUB_STEP_SUMMARY"
-          else
-            echo 'ANDROID_I_WANT_MY_TCG=yes' >> "$GITHUB_ENV"
-            echo 'Android VM acceleration: no accessible /dev/kvm; enabling slower TCG fallback.' | tee -a "$GITHUB_STEP_SUMMARY"
-          fi
-      - name: Install Android minor-API-compatible command-line tools
-        if: matrix.api-level == '36.1' || matrix.api-level == '37.0'
-        shell: bash
-        run: |
-          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-          TOOLS="$SDK/cmdline-tools/latest"
-          TOOLS_LOG="$RUNNER_TEMP/android-sdkmanager.log"
-          set +o pipefail
-          if yes | "$TOOLS/bin/sdkmanager" --install "cmdline-tools;latest" > "$TOOLS_LOG" 2>&1; then
-            :
-          else
-            STATUS=$?
-            set -o pipefail
-            {
-              echo '### Android SDK Command-line Tools install failed'
-              echo '```text'
-              tail -n 80 "$TOOLS_LOG"
-              echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
-            ERROR_DETAIL="$(tail -n 5 "$TOOLS_LOG" | tr '\r\n' ' ' | cut -c1-400)"
-            ERROR_DETAIL="${ERROR_DETAIL//'%'/'%25'}"
-            ERROR_DETAIL="${ERROR_DETAIL//'::'/'%3A%3A'}"
-            if [ -z "$ERROR_DETAIL" ]; then ERROR_DETAIL="sdkmanager exited with code $STATUS."; fi
-            echo "::error title=Android SDK tools install failed::$ERROR_DETAIL"
-            exit "$STATUS"
-          fi
-          set -o pipefail
-          NEW_TOOLS="$(find "$SDK/cmdline-tools" -mindepth 1 -maxdepth 1 -type d -name 'latest-*' -print | sort -V | tail -n 1)"
-          if [ -z "$NEW_TOOLS" ]; then
-            ERROR_DETAIL="No cmdline-tools/latest-* directory found under $SDK/cmdline-tools."
-            echo "$ERROR_DETAIL" >> "$GITHUB_STEP_SUMMARY"
-            echo "::error title=Android SDK tools install failed::$ERROR_DETAIL"
-            exit 1
-          fi
-          rm -rf "$TOOLS"
-          mv "$NEW_TOOLS" "$TOOLS"
-          VERSION="$(sed -nE 's/^Pkg.Revision[[:space:]]*=[[:space:]]*([0-9.]+).*$/\1/p' "$TOOLS/source.properties" | sed -n '1p')"
-          SDKMANAGER_VERSION="$("$TOOLS/bin/sdkmanager" --version | sed -n '1p')"
-          MINIMUM_VERSION='22.0'
-          if [ -z "$VERSION" ]; then
-            ERROR_DETAIL='Command-line Tools source.properties has no Pkg.Revision.'
-            echo "$ERROR_DETAIL" >> "$GITHUB_STEP_SUMMARY"
-            echo "::error title=Android SDK tools install failed::$ERROR_DETAIL"
-            exit 1
-          fi
-          LOWEST_VERSION="$(printf '%s\n%s\n' "$VERSION" "$MINIMUM_VERSION" | sort -V | sed -n '1p')"
-          if [ "$LOWEST_VERSION" != "$MINIMUM_VERSION" ]; then
-            ERROR_DETAIL="Expected Command-line Tools >= $MINIMUM_VERSION; found package revision $VERSION (sdkmanager $SDKMANAGER_VERSION)."
-            echo "$ERROR_DETAIL" >> "$GITHUB_STEP_SUMMARY"
-            echo "::error title=Android SDK tools install failed::$ERROR_DETAIL"
-            exit 1
-          fi
-          if ! "$TOOLS/bin/avdmanager" list device > "$RUNNER_TEMP/android-avdmanager.log" 2>&1; then
-            tail -n 80 "$RUNNER_TEMP/android-avdmanager.log" >> "$GITHUB_STEP_SUMMARY"
-            echo "::error title=Android SDK tools install failed::avdmanager list device failed; inspect step summary."
-            exit 1
-          fi
-          echo "Using Android SDK Command-line Tools $VERSION"
       - run: npm ci
-      - run: npx expo install --check
-      - name: Generate native Android project
+      - name: Calculate build input hash
+        id: inputs
+        run: echo "hash=$(node scripts/mobile-build-artifact.mjs hash)" >> "$GITHUB_OUTPUT"
+      - name: Restore compatible APK cache
+        id: binary-cache
+        if: github.event_name != 'workflow_dispatch' || inputs.build_strategy != 'rebuild'
+        uses: actions/cache@v5
+        with:
+          path: artifacts/mobile-build
+          key: mobile-build-android-${{ steps.inputs.outputs.hash }}
+      - name: Download selected prior-run APK
+        if: github.event_name == 'workflow_dispatch' && inputs.artifact_run_id != '' && inputs.build_strategy != 'rebuild'
+        uses: actions/download-artifact@v7
+        with:
+          name: mobile-build-android
+          path: artifacts/mobile-build
+          run-id: ${{ inputs.artifact_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Generate Android project
+        if: steps.binary-cache.outputs.cache-hit != 'true' && !(github.event_name == 'workflow_dispatch' && inputs.artifact_run_id != '' && inputs.build_strategy != 'rebuild')
         run: npx expo prebuild --platform android
-      - name: Cache Android Gradle dependencies
+      - name: Cache Gradle dependencies
+        if: steps.binary-cache.outputs.cache-hit != 'true' && !(github.event_name == 'workflow_dispatch' && inputs.artifact_run_id != '' && inputs.build_strategy != 'rebuild')
         uses: actions/cache@v5
         with:
           path: |
             ~/.gradle/caches/modules-2
             ~/.gradle/wrapper/dists
           key: gradle-${{ runner.os }}-${{ hashFiles('package-lock.json', 'android/gradle/wrapper/gradle-wrapper.properties', 'android/gradle.properties', 'android/**/*.gradle', 'android/**/*.gradle.kts', 'android/**/*.toml') }}
-      - name: Build Release APK
+      - name: Build release APK
+        if: steps.binary-cache.outputs.cache-hit != 'true' && !(github.event_name == 'workflow_dispatch' && inputs.artifact_run_id != '' && inputs.build_strategy != 'rebuild')
         working-directory: android
         shell: bash
         run: |
-          BUILD_LOG="$RUNNER_TEMP/android-gradle-build.log"
           set +e
-          ./gradlew --no-daemon --warning-mode=all assembleRelease 2>&1 | tee "$BUILD_LOG"
-          BUILD_STATUS=${PIPESTATUS[0]}
+          ./gradlew --no-daemon assembleRelease 2>&1 | tee "$RUNNER_TEMP/android-gradle-build.log"
+          status=${PIPESTATUS[0]}
           set -e
-          exit "$BUILD_STATUS"
-      - uses: actions/cache@v5
-        with:
-          path: ~/.maestro
-          key: maestro-cli-${{ runner.os }}-2.13.0
-      - name: Install Maestro CLI
-        env:
-          MAESTRO_VERSION: 2.13.0
-          MAESTRO_CLI_NO_ANALYTICS: '1'
+          exit "$status"
+      - name: Stage newly built APK
+        if: steps.binary-cache.outputs.cache-hit != 'true' && !(github.event_name == 'workflow_dispatch' && inputs.artifact_run_id != '' && inputs.build_strategy != 'rebuild')
         shell: bash
         run: |
-          if [ ! -x "$HOME/.maestro/bin/maestro" ]; then
-            curl -fsSL "https://get.maestro.mobile.dev" | bash
-          fi
-          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
-          "$HOME/.maestro/bin/maestro" --version
-      - name: Use JDK 25 for Firebase Auth emulator
-        uses: actions/setup-java@v5
-        with:
-          distribution: temurin
-          java-version: '25'
-      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
-        with:
-          api-level: ${{ matrix.api-level }}
-          system-image-api-level: ${{ matrix.api-level }}
-          avd-name: ${{ matrix.avd-name }}
-          profile: ${{ matrix.profile }}
-          ram-size: 2048M
-          heap-size: 512M
-          arch: x86_64
-          target: google_apis
-          emulator-boot-timeout: 1200
-          emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot
-          pre-emulator-launch-script: bash scripts/capture-android-emulator.sh
-          disable-animations: true
-          script: bash scripts/run-android-emulator-tests.sh ${{ matrix.api-level }}
-      - name: Capture Android diagnostics
+          mkdir -p artifacts/mobile-build
+          cp android/app/build/outputs/apk/release/app-release.apk artifacts/mobile-build/app-release.apk
+      - name: Verify APK compatibility
+        env:
+          ANDROID_API_LEVEL: ${{ matrix.api-level }}
+        run: node scripts/mobile-build-artifact.mjs verify android artifacts/mobile-build/app-release.apk artifacts/mobile-build
+        if: steps.binary-cache.outputs.cache-hit == 'true' || (github.event_name == 'workflow_dispatch' && inputs.artifact_run_id != '' && inputs.build_strategy != 'rebuild')
+      - name: Create APK manifest
+        env:
+          ANDROID_API_LEVEL: ${{ matrix.api-level }}
+        if: steps.binary-cache.outputs.cache-hit != 'true' && !(github.event_name == 'workflow_dispatch' && inputs.artifact_run_id != '' && inputs.build_strategy != 'rebuild')
+        run: node scripts/mobile-build-artifact.mjs create android artifacts/mobile-build/app-release.apk artifacts/mobile-build
+      - name: Capture Android build diagnostics
         if: always()
+        shell: bash
         run: |
-          mkdir -p artifacts
+          mkdir -p artifacts/build-diagnostics
           if [ -f "$RUNNER_TEMP/android-gradle-build.log" ]; then
-            sed -E \
-              -e 's#oobCode=[^&[:space:]]+#oobCode=[REDACTED]#g' \
-              -e 's#idToken=[^&[:space:]]+#idToken=[REDACTED]#g' \
-              -e 's#refreshToken=[^&[:space:]]+#refreshToken=[REDACTED]#g' \
-              -e 's#Inputting text:.*#Inputting text: [REDACTED]#g' \
-              -e 's#[[:alnum:]._%+-]+@example\.test#[TEST_EMAIL]#g' \
-              "$RUNNER_TEMP/android-gradle-build.log" | tail -n 1000 > artifacts/android-gradle-build-tail.log
-            GRADLE_DETAIL="$(grep -Ei 'Could not find|Could not resolve|Could not parse POM|BUILD FAILED|FAILURE: Build failed|deprecated|deprecation' artifacts/android-gradle-build-tail.log | tail -n 30 | cut -c1-500 || true)"
-            if [ -n "$GRADLE_DETAIL" ]; then
-              {
-                echo '### Android Gradle build excerpt'
-                echo '```text'
-                printf '%s\n' "$GRADLE_DETAIL"
-                echo '```'
-              } >> "$GITHUB_STEP_SUMMARY"
-            fi
-          fi
-          adb devices -l > artifacts/adb-devices.txt 2>&1 || true
-          DEVICES="$(adb devices -l 2>&1 || true)"
-          RUNTIME_DIAGNOSTICS="$RUNNER_TEMP/android-emulator-runtime.txt"
-          if [ -f "$RUNTIME_DIAGNOSTICS" ]; then
-            BOOT_COMPLETED="$(sed -n 's/^boot_completed=//p' "$RUNTIME_DIAGNOSTICS" | sed -n '1p')"
-            SURFACEFLINGER="$(sed -n 's/^surfaceflinger=//p' "$RUNTIME_DIAGNOSTICS" | sed -n '1p')"
-            BOOT_STATE_SOURCE='captured before emulator-runner teardown'
-          else
-            BOOT_COMPLETED='not captured; test script was not invoked'
-            SURFACEFLINGER='not captured; test script was not invoked'
-            BOOT_STATE_SOURCE='unavailable before emulator-runner teardown'
-          fi
-          if [ -f "$RUNNER_TEMP/android-sdkmanager.log" ]; then
-            tail -n 1000 "$RUNNER_TEMP/android-sdkmanager.log" > artifacts/android-sdkmanager-tail.log
-          fi
-          if [ -f "$RUNNER_TEMP/android-maestro-sanitized.log" ]; then
-            tail -n 1000 "$RUNNER_TEMP/android-maestro-sanitized.log" > artifacts/android-maestro-tail.log
-          fi
-          if [ -f "$RUNNER_TEMP/android-emulator-startup.log" ]; then
-            tail -n 100 "$RUNNER_TEMP/android-emulator-startup.log" > artifacts/android-emulator-startup-tail.log
-            {
-              echo '### Android emulator startup log (last 100 lines)'
-              echo '```text'
-              cat artifacts/android-emulator-startup-tail.log
-              echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
-            if [ -f "$RUNTIME_DIAGNOSTICS" ] && [ "$BOOT_COMPLETED" != '1' ]; then
-              ERROR_DETAIL="$(grep -Ei 'PANIC|FATAL|emulator: ERROR|failed to launch|not found|unsupported|cannot|permission denied' "$RUNNER_TEMP/android-emulator-startup.log" | tail -n 6 | paste -sd ' | ' - | cut -c1-700 || true)"
-              ERROR_DETAIL="${ERROR_DETAIL//'%'/'%25'}"
-              ERROR_DETAIL="${ERROR_DETAIL//$'\r'/'%0D'}"
-              ERROR_DETAIL="${ERROR_DETAIL//$'\n'/'%0A'}"
-              ERROR_DETAIL="${ERROR_DETAIL//'::'/'%3A%3A'}"
-              if [ -z "$ERROR_DETAIL" ]; then ERROR_DETAIL='Emulator did not register with ADB; inspect the startup log above.'; fi
-              echo "::error title=Android emulator process::$ERROR_DETAIL"
-            fi
-          else
-            echo 'Android emulator startup log missing; prelaunch wrapper did not run.' >> "$GITHUB_STEP_SUMMARY"
-          fi
-          if [ ! -f artifacts/android-logcat.txt ]; then
-            timeout 30s adb logcat -d -v threadtime 2>&1 \
-              | sed -E \
-                  -e 's#oobCode=[^&[:space:]]+#oobCode=[REDACTED]#g' \
-                  -e 's#idToken=[^&[:space:]]+#idToken=[REDACTED]#g' \
-                  -e 's#refreshToken=[^&[:space:]]+#refreshToken=[REDACTED]#g' \
-                  -e 's#Inputting text:.*#Inputting text: [REDACTED]#g' \
-                  -e 's#[[:alnum:]._%+-]+@example\.test#[TEST_EMAIL]#g' \
-              | tail -n 1000 > artifacts/android-logcat.txt || true
-          fi
-          CRASH_SIGNATURE="$(grep -E 'hasReadColorBufferDma|mapper\\.ranchu|RegionSampling|SIGABRT' artifacts/android-logcat.txt | tail -n 5 | tr '\r\n' ' ' | cut -c1-300 || true)"
-          {
-            echo '### Android emulator boot diagnostic'
-            echo "ADB devices after emulator-runner step: $DEVICES"
-            echo "sys.boot_completed ($BOOT_STATE_SOURCE): $BOOT_COMPLETED"
-            echo "surfaceflinger PID ($BOOT_STATE_SOURCE): $SURFACEFLINGER"
-            echo "Graphics crash signature: ${CRASH_SIGNATURE:-none}"
-          } >> "$GITHUB_STEP_SUMMARY"
-          if [ -f "$RUNTIME_DIAGNOSTICS" ] && { [ "$BOOT_COMPLETED" != '1' ] || [ -z "$SURFACEFLINGER" ] || [ -n "$CRASH_SIGNATURE" ]; }; then
-            BOOT_DETAIL="$(printf '%s' "$BOOT_COMPLETED" | tr -cd '[:alnum:] ._:/=-' | cut -c1-120)"
-            SURFACEFLINGER_DETAIL="$(printf '%s' "$SURFACEFLINGER" | tr -cd '[:alnum:] ._:/=-' | cut -c1-120)"
-            CRASH_DETAIL="$(printf '%s' "$CRASH_SIGNATURE" | tr -cd '[:alnum:] ._:/=-' | cut -c1-160)"
-            DETAIL="API=${{ matrix.api-level }}; boot=${BOOT_DETAIL:-missing}; surfaceflinger=${SURFACEFLINGER_DETAIL:-missing}; graphics=${CRASH_DETAIL:-none}"
-            DETAIL="${DETAIL//'::'/'%3A%3A'}"
-            echo "::error title=Android emulator boot diagnostic::$DETAIL"
+            sed -E -e 's#oobCode=[^&[:space:]]+#oobCode=[REDACTED]#g' -e 's#idToken=[^&[:space:]]+#idToken=[REDACTED]#g' -e 's#refreshToken=[^&[:space:]]+#refreshToken=[REDACTED]#g' -e 's#To verify the email address .*#Auth verification link [REDACTED]#' -e 's#To reset the password for .*#Auth reset link [REDACTED]#' -e 's#Inputting text:.*#Inputting text: [REDACTED]#' -e 's#[[:alnum:]._%+-]+@example\.test#[TEST_EMAIL]#g' "$RUNNER_TEMP/android-gradle-build.log" | tail -n 1500 > artifacts/build-diagnostics/android-gradle.log
           fi
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: android-api-${{ matrix.api-level }}-evidence
-          path: |
-            artifacts/**
-            e2e/artifacts/**
-            firestore-debug.log
+          name: android-build-diagnostics
+          path: artifacts/build-diagnostics/**
           if-no-files-found: warn
           retention-days: 14
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mobile-build-android
+          path: artifacts/mobile-build/**
+          if-no-files-found: error
+          retention-days: 14
 
-  ios:
-    name: iOS Simulator / Maestro E2E
+  ios-build:
+    name: iOS Simulator release binary
+    if: >-
+      github.event_name != 'workflow_dispatch' ||
+      (
+        inputs.platform != 'android' &&
+        contains(fromJSON('["all","login-link","tasks-crud-import","camera-permissions","location-denied","auth"]'), inputs.scenario)
+      )
+    permissions:
+      contents: read
+      actions: read
     runs-on: macos-latest
     timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          package-manager-cache: false
+      - run: npm ci
+      - name: Calculate build input hash
+        id: inputs
+        run: echo "hash=$(node scripts/mobile-build-artifact.mjs hash)" >> "$GITHUB_OUTPUT"
+      - name: Restore compatible iOS app cache
+        id: binary-cache
+        if: github.event_name != 'workflow_dispatch' || inputs.build_strategy != 'rebuild'
+        uses: actions/cache@v5
+        with:
+          path: artifacts/mobile-build
+          key: mobile-build-ios-${{ steps.inputs.outputs.hash }}
+      - name: Download selected prior-run iOS app
+        if: github.event_name == 'workflow_dispatch' && inputs.artifact_run_id != '' && inputs.build_strategy != 'rebuild'
+        uses: actions/download-artifact@v7
+        with:
+          name: mobile-build-ios
+          path: artifacts/mobile-build
+          run-id: ${{ inputs.artifact_run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Generate iOS project and pods
+        if: steps.binary-cache.outputs.cache-hit != 'true' && !(github.event_name == 'workflow_dispatch' && inputs.artifact_run_id != '' && inputs.build_strategy != 'rebuild')
+        shell: bash
+        run: |
+          npx expo prebuild --platform ios --no-install
+          (cd ios && pod install)
+      - name: Build release iOS Simulator app
+        if: steps.binary-cache.outputs.cache-hit != 'true' && !(github.event_name == 'workflow_dispatch' && inputs.artifact_run_id != '' && inputs.build_strategy != 'rebuild')
+        shell: bash
+        run: |
+          WORKSPACE="$(find ios -maxdepth 1 -name '*.xcworkspace' -print -quit)"
+          SCHEME="$(basename "$WORKSPACE" .xcworkspace)"
+          set +e
+          xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/DerivedData" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- 2>&1 | tee "$RUNNER_TEMP/ios-xcodebuild.log"
+          BUILD_STATUS=${PIPESTATUS[0]}
+          set -e
+          if [ "$BUILD_STATUS" -ne 0 ]; then exit "$BUILD_STATUS"; fi
+          APP_PATH="$(find "$RUNNER_TEMP/DerivedData/Build/Products/Release-iphonesimulator" -maxdepth 1 -name '*.app' -print -quit)"
+          test -d "$APP_PATH"
+          mkdir -p artifacts/mobile-build
+          tar -czf artifacts/mobile-build/ToDo.app.tar.gz -C "$(dirname "$APP_PATH")" "$(basename "$APP_PATH")"
+      - name: Verify iOS app compatibility
+        if: steps.binary-cache.outputs.cache-hit == 'true' || (github.event_name == 'workflow_dispatch' && inputs.artifact_run_id != '' && inputs.build_strategy != 'rebuild')
+        run: node scripts/mobile-build-artifact.mjs verify ios artifacts/mobile-build/ToDo.app.tar.gz artifacts/mobile-build
+      - name: Create iOS app manifest
+        if: steps.binary-cache.outputs.cache-hit != 'true' && !(github.event_name == 'workflow_dispatch' && inputs.artifact_run_id != '' && inputs.build_strategy != 'rebuild')
+        run: node scripts/mobile-build-artifact.mjs create ios artifacts/mobile-build/ToDo.app.tar.gz artifacts/mobile-build
+      - name: Capture iOS build diagnostics
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p artifacts/build-diagnostics
+          if [ -f "$RUNNER_TEMP/ios-xcodebuild.log" ]; then
+            sed -E -e 's#oobCode=[^&[:space:]]+#oobCode=[REDACTED]#g' -e 's#idToken=[^&[:space:]]+#idToken=[REDACTED]#g' -e 's#refreshToken=[^&[:space:]]+#refreshToken=[REDACTED]#g' -e 's#To verify the email address .*#Auth verification link [REDACTED]#' -e 's#To reset the password for .*#Auth reset link [REDACTED]#' -e 's#Inputting text:.*#Inputting text: [REDACTED]#' -e 's#[[:alnum:]._%+-]+@example\.test#[TEST_EMAIL]#g' "$RUNNER_TEMP/ios-xcodebuild.log" | tail -n 1500 > artifacts/build-diagnostics/ios-xcodebuild.log
+          fi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ios-build-diagnostics
+          path: artifacts/build-diagnostics/**
+          if-no-files-found: warn
+          retention-days: 14
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mobile-build-ios
+          path: artifacts/mobile-build/**
+          if-no-files-found: error
+          retention-days: 14
+
+  android-test:
+    name: Android API ${{ matrix.api-level }} / Maestro
+    needs: [android-build]
+    if: >-
+      always() &&
+      needs.android-build.result == 'success' &&
+      (
+        github.event_name != 'workflow_dispatch' ||
+        (
+          inputs.platform != 'ios' &&
+          contains(fromJSON('["all","login-link","tasks-crud-import","camera-permissions","location-denied","location-allowed","offline-sync","auth"]'), inputs.scenario)
+        )
+      )
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    env:
+      ANDROID_APK_PATH: artifacts/mobile-build/app-release.apk
+      MOBILE_BUILD_MANIFEST: artifacts/mobile-build/manifest.json
+      MAESTRO_SCENARIO: ${{ inputs.scenario || 'all' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        api-level: ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.android_api != 'all' && format('["{0}"]', inputs.android_api) || '["36.1","37.0"]') }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -324,34 +304,157 @@ jobs:
         with:
           distribution: temurin
           java-version: '25'
+      - run: npm ci
+      - uses: actions/download-artifact@v7
+        with:
+          name: mobile-build-android
+          path: artifacts/mobile-build
+      - name: Verify manifest and APK SHA-256
+        run: node scripts/mobile-build-artifact.mjs verify android artifacts/mobile-build/app-release.apk artifacts/mobile-build
+      - name: Prepare Android SDK and emulator
+        shell: bash
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          mkdir -p artifacts
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          set +o pipefail
+          if yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --install 'cmdline-tools;latest' >/tmp/sdkmanager.log 2>&1; then
+            :
+          else
+            STATUS=$?
+            set -o pipefail
+            tail -n 80 /tmp/sdkmanager.log
+            exit "$STATUS"
+          fi
+          set -o pipefail
+          NEW_TOOLS="$(find "$SDK/cmdline-tools" -mindepth 1 -maxdepth 1 -type d -name 'latest-*' | sort -V | tail -n 1)"
+          test -n "$NEW_TOOLS" && rm -rf "$SDK/cmdline-tools/latest" && mv "$NEW_TOOLS" "$SDK/cmdline-tools/latest"
       - uses: actions/cache@v5
         with:
           path: ~/.maestro
           key: maestro-cli-${{ runner.os }}-2.13.0
-      - name: Install Maestro CLI
-        env:
-          MAESTRO_VERSION: 2.13.0
-          MAESTRO_CLI_NO_ANALYTICS: '1'
-        shell: bash
+      - name: Install Maestro CLI 2.13.0
         run: |
-          if [ ! -x "$HOME/.maestro/bin/maestro" ]; then
-            curl -fsSL "https://get.maestro.mobile.dev" | bash
-          fi
+          if [ ! -x "$HOME/.maestro/bin/maestro" ]; then curl -fsSL https://get.maestro.mobile.dev | bash; fi
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
           "$HOME/.maestro/bin/maestro" --version
+      - name: Confirm JDK 25 for Auth Emulator
+        run: java -version
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        env:
+          ANDROID_API_LEVEL: ${{ matrix.api-level }}
+        with:
+          api-level: ${{ matrix.api-level }}
+          system-image-api-level: ${{ matrix.api-level }}
+          avd-name: ${{ matrix.api-level == '36.1' && 'U3_API36_1_Pixel2' || 'U3_API37_0_Pixel2' }}
+          profile: pixel_2
+          ram-size: 2048M
+          heap-size: 512M
+          arch: x86_64
+          target: google_apis
+          emulator-boot-timeout: 1200
+          emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot
+          pre-emulator-launch-script: bash scripts/capture-android-emulator.sh
+          disable-animations: true
+          script: |
+            bash scripts/run-android-emulator-tests.sh '${{ matrix.api-level }}' '${{ inputs.scenario || 'all' }}'
+      - name: Capture sanitized Android evidence
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p artifacts
+          if [ ! -s artifacts/android-logcat.txt ]; then
+            adb logcat -d -v threadtime 2>&1 | sed -E -e 's#oobCode=[^&[:space:]]+#oobCode=[REDACTED]#g' -e 's#idToken=[^&[:space:]]+#idToken=[REDACTED]#g' -e 's#refreshToken=[^&[:space:]]+#refreshToken=[REDACTED]#g' -e 's#To verify the email address .*#Auth verification link [REDACTED]#' -e 's#To reset the password for .*#Auth reset link [REDACTED]#' -e 's#Inputting text:.*#Inputting text: [REDACTED]#' -e 's#[[:alnum:]._%+-]+@example\.test#[TEST_EMAIL]#g' | tail -n 1000 > artifacts/android-logcat.txt || true
+          fi
+          if [ -f /tmp/sdkmanager.log ]; then tail -n 500 /tmp/sdkmanager.log > artifacts/android-sdkmanager.log; fi
+          DEVICES="$(adb devices -l 2>&1 || true)"
+          RUNTIME_DIAGNOSTICS="$RUNNER_TEMP/android-emulator-runtime.txt"
+          if [ -f "$RUNTIME_DIAGNOSTICS" ]; then
+            BOOT_COMPLETED="$(sed -n 's/^boot_completed=//p' "$RUNTIME_DIAGNOSTICS" | sed -n '1p')"
+            SURFACEFLINGER="$(sed -n 's/^surfaceflinger=//p' "$RUNTIME_DIAGNOSTICS" | sed -n '1p')"
+            cp "$RUNTIME_DIAGNOSTICS" artifacts/android-emulator-runtime.txt
+          else
+            BOOT_COMPLETED='not captured by test runner'
+            SURFACEFLINGER='not captured by test runner'
+          fi
+          if [ -f "$RUNNER_TEMP/android-emulator-startup.log" ]; then
+            tail -n 120 "$RUNNER_TEMP/android-emulator-startup.log" > artifacts/android-emulator-startup.log
+          fi
+          {
+            echo '### Android emulator boot diagnostic'
+            echo "ADB devices after runner step: $DEVICES"
+            echo "sys.boot_completed: $BOOT_COMPLETED"
+            echo "surfaceflinger PID: $SURFACEFLINGER"
+          } >> "$GITHUB_STEP_SUMMARY"
+          find e2e/artifacts -type f \( -name '*.json' -o -name '*.log' -o -name '*.txt' -o -name '*.xml' -o -name '*.yaml' -o -name '*.yml' \) -print0 2>/dev/null | while IFS= read -r -d '' f; do sed -i -E -e 's#oobCode=[^&[:space:]]+#oobCode=[REDACTED]#g' -e 's#idToken=[^&[:space:]]+#idToken=[REDACTED]#g' -e 's#refreshToken=[^&[:space:]]+#refreshToken=[REDACTED]#g' -e 's#newPassword=[^&[:space:]]+#newPassword=[REDACTED]#g' -e 's#Inputting text:.*#Inputting text: [REDACTED]#' -e 's#[[:alnum:]._%+-]+@example\.test#[TEST_EMAIL]#g' "$f" 2>/dev/null || true; done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: android-api-${{ matrix.api-level }}-evidence
+          path: |
+            artifacts/**
+            !artifacts/mobile-build/**
+            e2e/artifacts/**
+            !**/firestore-debug.log
+          if-no-files-found: warn
+          retention-days: 14
+
+  ios-test:
+    name: iOS Simulator / Maestro
+    needs: [ios-build]
+    if: >-
+      always() &&
+      needs.ios-build.result == 'success' &&
+      (
+        github.event_name != 'workflow_dispatch' ||
+        (
+          inputs.platform != 'android' &&
+          contains(fromJSON('["all","login-link","tasks-crud-import","camera-permissions","location-denied","auth"]'), inputs.scenario)
+        )
+      )
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      MOBILE_BUILD_MANIFEST: artifacts/mobile-build/manifest.json
+      MAESTRO_SCENARIO: ${{ inputs.scenario || 'all' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          package-manager-cache: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
       - run: npm ci
-      - run: npx expo install --check
-      - name: Generate native iOS project
-        run: npx expo prebuild --platform ios --no-install
-      - name: Install iOS CocoaPods dependencies
-        working-directory: ios
-        run: pod install
+      - uses: actions/download-artifact@v7
+        with:
+          name: mobile-build-ios
+          path: artifacts/mobile-build
+      - name: Verify manifest and iOS app SHA-256
+        run: node scripts/mobile-build-artifact.mjs verify ios artifacts/mobile-build/ToDo.app.tar.gz artifacts/mobile-build
+      - name: Unpack verified iOS Simulator app
+        run: tar -xzf artifacts/mobile-build/ToDo.app.tar.gz -C artifacts/mobile-build
       - name: Boot iOS Simulator
         id: simulator
         shell: bash
         run: |
-          SIMULATOR_ID="$(xcrun simctl list devices available | grep -m1 -E 'iPhone.*\([A-F0-9-]+\)' | sed -E 's/.*\(([A-F0-9-]+)\).*/\1/')"
-          test -n "$SIMULATOR_ID"
+          SIMULATOR_ID="$(
+            xcrun simctl list devices available --json | node -e '
+              const { devices } = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+              for (const runtime of Object.values(devices)) {
+                const phone = runtime.find(device => device.isAvailable && device.name.startsWith("iPhone"));
+                if (phone) {
+                  process.stdout.write(phone.udid);
+                  break;
+                }
+              }
+            '
+          )"
+          test -n "$SIMULATOR_ID" || { echo '::error::No available iPhone simulator found.'; exit 1; }
           xcrun simctl boot "$SIMULATOR_ID" || true
           xcrun simctl bootstatus "$SIMULATOR_ID" -b
           echo "udid=$SIMULATOR_ID" >> "$GITHUB_OUTPUT"
@@ -361,134 +464,237 @@ jobs:
           brew tap meta/fb
           brew trust meta/fb
           brew install meta/fb/idb
-          SIMULATOR_ID='${{ steps.simulator.outputs.udid }}'
-          IDB_UDID="$SIMULATOR_ID" idb set AutoFillPasswords --type bool false
-          AUTOFILL_STATE="$(IDB_UDID="$SIMULATOR_ID" idb get AutoFillPasswords | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
-          case "$AUTOFILL_STATE" in
-            false|0|no) ;;
-            *)
-              echo "::error title=Simulator AutoFill setting::Expected AutoFillPasswords=false; got '$AUTOFILL_STATE'."
-              exit 1
-              ;;
-          esac
-          echo "iOS Simulator Password AutoFill: disabled (CI only)." >> "$GITHUB_STEP_SUMMARY"
-      - name: Build and install Release app without launching
+          IDB_UDID='${{ steps.simulator.outputs.udid }}' idb set AutoFillPasswords --type bool false
+          VALUE="$(IDB_UDID='${{ steps.simulator.outputs.udid }}' idb get AutoFillPasswords | tr '[:upper:]' '[:lower:]' | tr -d '[:space:]')"
+          case "$VALUE" in false|0|no) ;; *) echo "::error::Expected Password AutoFill disabled, got $VALUE"; exit 1;; esac
+      - run: xcrun simctl install '${{ steps.simulator.outputs.udid }}' artifacts/mobile-build/ToDo.app
+      - uses: actions/cache@v5
+        with:
+          path: ~/.maestro
+          key: maestro-cli-${{ runner.os }}-2.13.0
+      - name: Install Maestro CLI 2.13.0
+        run: |
+          if [ ! -x "$HOME/.maestro/bin/maestro" ]; then curl -fsSL https://get.maestro.mobile.dev | bash; fi
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+          "$HOME/.maestro/bin/maestro" --version
+      - name: Run selected Maestro suite
+        env:
+          IOS_SIMULATOR_UDID: ${{ steps.simulator.outputs.udid }}
+          MAESTRO_DRIVER_STARTUP_TIMEOUT: '180000'
+          MOBILE_BUILD_MANIFEST: artifacts/mobile-build/manifest.json
+          MAESTRO_SCENARIO: ${{ inputs.scenario || 'all' }}
         shell: bash
         run: |
           mkdir -p artifacts
-          if [ ! -d ios ]; then
-            echo "::error title=iOS native project::Expo prebuild did not create ios/."
-            exit 1
-          fi
-          WORKSPACE="$(find ios -maxdepth 1 -name '*.xcworkspace' -print -quit || true)"
-          if [ -z "$WORKSPACE" ] || [ ! -d "$WORKSPACE" ]; then
-            echo 'Generated iOS project files:'
-            find ios -maxdepth 2 -print | sort | head -n 80
-            echo "::error title=iOS workspace::CocoaPods did not create an Xcode workspace."
-            exit 1
-          fi
-          SCHEME="$(basename "$WORKSPACE" .xcworkspace)"
-          DERIVED_DATA="$RUNNER_TEMP/DerivedData"
-          BUILD_LOG="$RUNNER_TEMP/ios-xcodebuild.log"
-          set +e
-          xcodebuild -workspace "$WORKSPACE" -scheme "$SCHEME" -configuration Release -sdk iphonesimulator -destination "platform=iOS Simulator,id=${{ steps.simulator.outputs.udid }}" -derivedDataPath "$DERIVED_DATA" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- 2>&1 | tee "$BUILD_LOG"
-          BUILD_STATUS=${PIPESTATUS[0]}
-          set -e
-          if [ "$BUILD_STATUS" -ne 0 ]; then
-            {
-              echo '### xcodebuild failure'
-              echo 'Last 80 lines:'
-              echo '```text'
-              tail -n 80 "$BUILD_LOG"
-              echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
-            ERROR_DETAIL="$(grep -E 'error:|fatal error:' "$BUILD_LOG" | tail -n 1 | cut -c1-400 || true)"
-            ERROR_DETAIL="${ERROR_DETAIL//'%'/'%25'}"
-            ERROR_DETAIL="${ERROR_DETAIL//$'\r'/'%0D'}"
-            ERROR_DETAIL="${ERROR_DETAIL//$'\n'/'%0A'}"
-            ERROR_DETAIL="${ERROR_DETAIL//'::'/'%3A%3A'}"
-            if [ -z "$ERROR_DETAIL" ]; then ERROR_DETAIL="Exit code $BUILD_STATUS; inspect the step summary and ios-simulator-evidence artifact."; fi
-            echo "::error title=xcodebuild failed::$ERROR_DETAIL"
-            exit "$BUILD_STATUS"
-          fi
-          APP_PATH="$(find "$DERIVED_DATA/Build/Products/Release-iphonesimulator" -maxdepth 1 -name '*.app' -print -quit)"
-          test -d "$APP_PATH"
-          xcrun simctl install "${{ steps.simulator.outputs.udid }}" "$APP_PATH"
-      - name: Run Maestro login/link pilot
-        env:
-          IOS_SIMULATOR_UDID: ${{ steps.simulator.outputs.udid }}
-          MAESTRO_CLI_NO_ANALYTICS: '1'
-          MAESTRO_DRIVER_STARTUP_TIMEOUT: '180000'
-        shell: bash
-        run: |
           IOS_MAESTRO_LOG="$RUNNER_TEMP/ios-maestro.log"
           set +e
           npm run test:e2e:maestro:ios > "$IOS_MAESTRO_LOG" 2>&1
           TEST_STATUS=$?
           set -e
-          SANITIZED_LOG="$RUNNER_TEMP/ios-maestro-sanitized.log"
-          sed -E \
-            -e 's#To verify the email address .*#Auth Emulator verification link [REDACTED]#' \
-            -e 's#To reset the password for .*#Auth Emulator password reset link [REDACTED]#' \
-            -e 's#oobCode=[^&[:space:]]+#oobCode=[REDACTED]#g' \
-            -e 's#idToken=[^&[:space:]]+#idToken=[REDACTED]#g' \
-            -e 's#refreshToken=[^&[:space:]]+#refreshToken=[REDACTED]#g' \
-            -e 's#Inputting text:.*#Inputting text: [REDACTED]#g' \
-            -e 's#[[:alnum:]._%+-]+@example\.test#[TEST_EMAIL]#g' \
-            "$IOS_MAESTRO_LOG" > "$SANITIZED_LOG"
+          sed -E -e 's#To verify the email address .*#Auth verification link [REDACTED]#' -e 's#To reset the password for .*#Auth reset link [REDACTED]#' -e 's#oobCode=[^&[:space:]]+#oobCode=[REDACTED]#g' -e 's#idToken=[^&[:space:]]+#idToken=[REDACTED]#g' -e 's#refreshToken=[^&[:space:]]+#refreshToken=[REDACTED]#g' -e 's#newPassword=[^&[:space:]]+#newPassword=[REDACTED]#g' -e 's#Bearer[[:space:]]+[^[:space:]]+#Bearer [REDACTED]#g' -e 's#Inputting text:.*#Inputting text: [REDACTED]#g' -e 's#[[:alnum:]._%+-]+@example\.test#[TEST_EMAIL]#g' "$IOS_MAESTRO_LOG" | tail -n 1500 > artifacts/ios-maestro.log
           if [ "$TEST_STATUS" -ne 0 ]; then
-            {
-              echo '### Maestro iOS login/link failure'
-              echo 'Last 100 lines (Auth Emulator codes redacted):'
-              echo '```text'
-              tail -n 100 "$SANITIZED_LOG"
-              echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
-            ERROR_DETAIL="$(grep -Ei 'Error:|failed|failure|timeout|assertion|not found|Unable|Exception' "$SANITIZED_LOG" | tail -n 5 | paste -sd ' | ' - | cut -c1-700 || true)"
-            ERROR_DETAIL="${ERROR_DETAIL//'%'/'%25'}"
-            ERROR_DETAIL="${ERROR_DETAIL//$'\r'/'%0D'}"
-            ERROR_DETAIL="${ERROR_DETAIL//$'\n'/'%0A'}"
-            ERROR_DETAIL="${ERROR_DETAIL//'::'/'%3A%3A'}"
-            if [ -z "$ERROR_DETAIL" ]; then ERROR_DETAIL="Exit code $TEST_STATUS; inspect the step summary and Maestro artifacts."; fi
-            echo "::error title=Maestro iOS pilot failed::$ERROR_DETAIL"
+            echo '### Maestro iOS scenario failed' >> "$GITHUB_STEP_SUMMARY"
+            tail -n 100 artifacts/ios-maestro.log >> "$GITHUB_STEP_SUMMARY"
             exit "$TEST_STATUS"
           fi
-          echo 'Maestro iOS login/link pilot: PASS' >> "$GITHUB_STEP_SUMMARY"
-      - name: Capture iOS diagnostics
+      - name: Capture sanitized iOS evidence
         if: always()
+        shell: bash
         run: |
           mkdir -p artifacts
-          if [ -f "$RUNNER_TEMP/ios-xcodebuild.log" ]; then
-            tail -n 1000 "$RUNNER_TEMP/ios-xcodebuild.log" > artifacts/ios-xcodebuild-tail.log
-          fi
-          if [ -f "$RUNNER_TEMP/ios-maestro-sanitized.log" ]; then
-            tail -n 1000 "$RUNNER_TEMP/ios-maestro-sanitized.log" > artifacts/ios-maestro-tail.log
-          fi
-          xcrun simctl spawn booted log show --last 10m --style compact 2>/dev/null \
-            | grep -Ei 'FirebaseAuth|FIRAuth|SQLiteProvider|NSURLErrorDomain|network request failed|database-init|Error Domain=' \
-            | sed -E \
-                -e 's#oobCode=[^&[:space:]]+#oobCode=[REDACTED]#g' \
-                -e 's#idToken=[^&[:space:]]+#idToken=[REDACTED]#g' \
-                -e 's#refreshToken=[^&[:space:]]+#refreshToken=[REDACTED]#g' \
-                -e 's#Inputting text:.*#Inputting text: [REDACTED]#g' \
-                -e 's#[[:alnum:]._%+-]+@example\.test#[TEST_EMAIL]#g' \
-            | tail -n 100 > artifacts/ios-system-diagnostics.log || true
-          IOS_DETAIL="$(tail -n 30 artifacts/ios-system-diagnostics.log | cut -c1-500 || true)"
-          if [ -n "$IOS_DETAIL" ]; then
-            {
-              echo '### iOS authentication/database diagnostic excerpt'
-              echo '```text'
-              printf '%s\n' "$IOS_DETAIL"
-              echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
-          fi
+          xcrun simctl spawn booted log show --last 10m --style compact 2>/dev/null | grep -Ei 'FirebaseAuth|FIRAuth|SQLiteProvider|NSURLErrorDomain|network request failed|database-init|Error Domain=' | sed -E -e 's#oobCode=[^&[:space:]]+#oobCode=[REDACTED]#g' -e 's#idToken=[^&[:space:]]+#idToken=[REDACTED]#g' -e 's#refreshToken=[^&[:space:]]+#refreshToken=[REDACTED]#g' -e 's#Inputting text:.*#Inputting text: [REDACTED]#' -e 's#[[:alnum:]._%+-]+@example\.test#[TEST_EMAIL]#g' | tail -n 200 > artifacts/ios-system-diagnostics.log || true
+          find e2e/artifacts -type f \( -name '*.json' -o -name '*.log' -o -name '*.txt' -o -name '*.xml' -o -name '*.yaml' -o -name '*.yml' \) -print0 2>/dev/null | while IFS= read -r -d '' f; do sed -i '' -E -e 's#oobCode=[^&[:space:]]+#oobCode=[REDACTED]#g' -e 's#idToken=[^&[:space:]]+#idToken=[REDACTED]#g' -e 's#refreshToken=[^&[:space:]]+#refreshToken=[REDACTED]#g' -e 's#newPassword=[^&[:space:]]+#newPassword=[REDACTED]#g' -e 's#Inputting text:.*#Inputting text: [REDACTED]#' -e 's#[[:alnum:]._%+-]+@example\.test#[TEST_EMAIL]#g' "$f" 2>/dev/null || true; done
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: ios-simulator-evidence
           path: |
             artifacts/**
+            !artifacts/mobile-build/**
             e2e/artifacts/**
-            firestore-debug.log
+            !**/firestore-debug.log
           if-no-files-found: warn
           retention-days: 14
+
+  performance:
+    name: Android performance benchmark
+    needs: [android-build, android-test]
+    if: >-
+      always() &&
+      needs.android-build.result == 'success' &&
+      (
+        (github.event_name != 'workflow_dispatch' && needs.android-test.result == 'success') ||
+        (github.event_name == 'workflow_dispatch' && inputs.platform != 'ios' && inputs.scenario == 'performance' && inputs.android_api != '37.0') ||
+        (github.event_name == 'workflow_dispatch' && inputs.platform != 'ios' && inputs.scenario == 'all' && inputs.android_api == 'all' && needs.android-test.result == 'success')
+      )
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    env:
+      ANDROID_API_LEVEL: '36.1'
+      ANDROID_APK_PATH: artifacts/mobile-build/app-release.apk
+      MOBILE_BUILD_MANIFEST: artifacts/mobile-build/manifest.json
+      MAESTRO_SCENARIO: performance
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          package-manager-cache: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '25'
+      - run: npm ci
+      - uses: actions/download-artifact@v7
+        with:
+          name: mobile-build-android
+          path: artifacts/mobile-build
+      - name: Verify APK compatibility
+        run: node scripts/mobile-build-artifact.mjs verify android artifacts/mobile-build/app-release.apk artifacts/mobile-build
+      - name: Prepare benchmark storage and subflow
+        shell: bash
+        run: |
+          AVD_DIR="$HOME/.android/avd"
+          mkdir -p "$AVD_DIR"
+          df -h "$AVD_DIR" "$GITHUB_WORKSPACE" "$RUNNER_TEMP" | tee artifacts/runner-disk-space.txt
+          FREE_KIB="$(df -Pk "$AVD_DIR" | awk 'NR == 2 { print $4 }')"
+          if (( FREE_KIB < 4096 * 1024 )); then
+            echo '::error::Runner has less than 4096 MiB available for the benchmark AVD.'
+            exit 1
+          fi
+          # Resolve the benchmark's relative login subflow without editing its flow.
+          ln -s ../flows/subflows e2e/maestro/performance/subflows
+      - uses: actions/cache@v5
+        with:
+          path: ~/.maestro
+          key: maestro-cli-${{ runner.os }}-2.13.0
+      - name: Install Maestro CLI 2.13.0
+        run: |
+          if [ ! -x "$HOME/.maestro/bin/maestro" ]; then curl -fsSL https://get.maestro.mobile.dev | bash; fi
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+          "$HOME/.maestro/bin/maestro" --version
+      - name: Enable KVM group perms
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d
+        with:
+          api-level: '36.1'
+          system-image-api-level: '36.1'
+          avd-name: U3_API36_1_Pixel2
+          profile: pixel_2
+          ram-size: 2048M
+          heap-size: 512M
+          disk-size: 4096M
+          arch: x86_64
+          target: google_apis
+          emulator-boot-timeout: 1200
+          emulator-options: -no-window -gpu swiftshader_indirect -no-audio -no-boot-anim -no-snapshot
+          pre-emulator-launch-script: bash scripts/capture-android-emulator.sh
+          disable-animations: true
+          script: |
+            adb shell df -h /data > artifacts/android-data-space.txt
+            cat artifacts/android-data-space.txt
+            bash scripts/run-android-emulator-tests.sh 36.1 performance
+      - name: Sanitize benchmark evidence
+        if: always()
+        run: |
+          mkdir -p artifacts
+          find e2e/artifacts -type f \( -name '*.json' -o -name '*.log' -o -name '*.txt' -o -name '*.xml' -o -name '*.yaml' -o -name '*.yml' \) -print0 2>/dev/null | while IFS= read -r -d '' f; do sed -i -E -e 's#oobCode=[^&[:space:]]+#oobCode=[REDACTED]#g' -e 's#idToken=[^&[:space:]]+#idToken=[REDACTED]#g' -e 's#refreshToken=[^&[:space:]]+#refreshToken=[REDACTED]#g' -e 's#newPassword=[^&[:space:]]+#newPassword=[REDACTED]#g' -e 's#Bearer[[:space:]]+[^[:space:]]+#Bearer [REDACTED]#g' -e 's#To verify the email address .*#Auth verification link [REDACTED]#' -e 's#To reset the password for .*#Auth reset link [REDACTED]#' -e 's#Inputting text:.*#Inputting text: [REDACTED]#' -e 's#[[:alnum:]._%+-]+@example\.test#[TEST_EMAIL]#g' "$f" 2>/dev/null || true; done
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: android-performance-evidence
+          path: |
+            artifacts/**
+            !artifacts/mobile-build/**
+            e2e/artifacts/**
+            !**/firestore-debug.log
+          if-no-files-found: warn
+          retention-days: 14
+
+  results:
+    name: Required result consolidation
+    if: always()
+    needs:
+      [quality, android-build, ios-build, android-test, ios-test, performance]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate selected jobs and fail closed
+        env:
+          QUALITY: ${{ needs.quality.result }}
+          ANDROID_BUILD: ${{ needs.android-build.result }}
+          IOS_BUILD: ${{ needs.ios-build.result }}
+          ANDROID_TEST: ${{ needs.android-test.result }}
+          IOS_TEST: ${{ needs.ios-test.result }}
+          PERFORMANCE: ${{ needs.performance.result }}
+          EVENT_NAME: ${{ github.event_name }}
+          PLATFORM: ${{ inputs.platform || 'all' }}
+          SCENARIO: ${{ inputs.scenario || 'all' }}
+          ANDROID_API: ${{ inputs.android_api || 'all' }}
+        shell: bash
+        run: |
+          printf 'quality=%s android-build=%s ios-build=%s android-test=%s ios-test=%s performance=%s\n' "$QUALITY" "$ANDROID_BUILD" "$IOS_BUILD" "$ANDROID_TEST" "$IOS_TEST" "$PERFORMANCE" | tee -a "$GITHUB_STEP_SUMMARY"
+          test "$QUALITY" = success || { echo 'Quality did not succeed.'; exit 1; }
+          if [ "$EVENT_NAME" = workflow_dispatch ]; then
+            case "$PLATFORM:$SCENARIO" in
+              ios:location-allowed|ios:offline-sync|ios:performance)
+                echo "Scenario '$SCENARIO' is Android-only; select platform android or all."
+                exit 1
+                ;;
+            esac
+            if [ "$SCENARIO" = performance ] && [ "$ANDROID_API" = '37.0' ]; then
+              echo 'The performance benchmark is configured for Android API 36.1 only.'
+              exit 1
+            fi
+          fi
+
+          android_required=false
+          ios_required=false
+          performance_required=false
+          if [ "$EVENT_NAME" != workflow_dispatch ]; then
+            android_required=true
+            ios_required=true
+            if [ "$ANDROID_TEST" = success ]; then performance_required=true; fi
+          else
+            if [ "$PLATFORM" != ios ] && [[ "$SCENARIO" =~ ^(all|login-link|tasks-crud-import|camera-permissions|location-denied|location-allowed|offline-sync|auth|performance)$ ]]; then
+              android_required=true
+            fi
+            if [ "$PLATFORM" != android ] && [[ "$SCENARIO" =~ ^(all|login-link|tasks-crud-import|camera-permissions|location-denied|auth)$ ]]; then
+              ios_required=true
+            fi
+            if [ "$PLATFORM" != ios ] && { { [ "$SCENARIO" = all ] && [ "$ANDROID_API" = all ]; } || { [ "$SCENARIO" = performance ] && [ "$ANDROID_API" != '37.0' ]; }; }; then
+              performance_required=true
+            fi
+          fi
+
+          if [ "$android_required" = true ]; then
+            test "$ANDROID_BUILD" = success || { echo 'Required Android build did not succeed.'; exit 1; }
+            if [ "$SCENARIO" = performance ] && [ "$EVENT_NAME" = workflow_dispatch ]; then
+              test "$ANDROID_TEST" = skipped || { echo 'Android E2E job should skip for performance-only dispatch.'; exit 1; }
+            else
+              test "$ANDROID_TEST" = success || { echo 'Required Android E2E job did not succeed.'; exit 1; }
+            fi
+          else
+            test "$ANDROID_BUILD" = skipped && test "$ANDROID_TEST" = skipped || { echo 'Unselected Android jobs did not skip.'; exit 1; }
+          fi
+
+          if [ "$ios_required" = true ]; then
+            test "$IOS_BUILD" = success && test "$IOS_TEST" = success || { echo 'Required iOS build/test did not succeed.'; exit 1; }
+          else
+            test "$IOS_BUILD" = skipped && test "$IOS_TEST" = skipped || { echo 'Unselected iOS jobs did not skip.'; exit 1; }
+          fi
+
+          if [ "$performance_required" = true ]; then
+            if [ "$EVENT_NAME" = workflow_dispatch ] && [ "$SCENARIO" = performance ]; then
+              test "$PERFORMANCE" = success || { echo 'Selected performance benchmark did not succeed.'; exit 1; }
+            elif [ "$ANDROID_TEST" = success ]; then
+              test "$PERFORMANCE" = success || { echo 'Performance benchmark did not succeed after passing Android E2E.'; exit 1; }
+            else
+              test "$PERFORMANCE" = skipped || { echo 'Benchmark should be gated until Android E2E passes.'; exit 1; }
+            fi
+          else
+            test "$PERFORMANCE" = skipped || { echo 'Unselected performance job did not skip.'; exit 1; }
+          fi

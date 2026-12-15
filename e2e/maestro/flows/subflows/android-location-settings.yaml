@@ -1,0 +1,70 @@
+appId: com.sebastianm69.eva2todo
+name: Ensure Android location settings for GPS scenario
+---
+- launchApp:
+    appId: com.android.settings
+- scrollUntilVisible:
+    element: 'Google'
+    direction: UP
+- scrollUntilVisible:
+    element: 'Location'
+    direction: DOWN
+- tapOn: Location
+- assertVisible:
+    text: Use location
+- runFlow:
+    when:
+      visible:
+        id: 'android:id/switch_widget'
+        checked: false
+    commands:
+      - tapOn:
+          id: 'android:id/switch_widget'
+          checked: false
+- runFlow:
+    when:
+      visible:
+        id: 'com.google.android.gms:id/alertTitle'
+        text: No location access
+    commands:
+      - assertVisible:
+          id: 'android:id/message'
+          text: 'Device location for all apps is turned off, and you may not be able to locate your device if it’s lost.'
+      - assertVisible:
+          id: 'android:id/button1'
+          text: Turn on location
+      - takeScreenshot: location/device-location-confirmation
+      - tapOn:
+          id: 'android:id/button1'
+          text: Turn on location
+- assertVisible:
+    id: 'android:id/switch_widget'
+    checked: true
+- takeScreenshot: location/android-location-enabled
+- scrollUntilVisible:
+    element: 'Location services'
+    direction: DOWN
+- tapOn: Location services
+- scrollUntilVisible:
+    element: 'Location Accuracy'
+    direction: DOWN
+- assertVisible: Location Accuracy
+- tapOn: Location Accuracy
+- scrollUntilVisible:
+    element: 'Improve Location Accuracy'
+    direction: DOWN
+- assertVisible:
+    text: Improve Location Accuracy
+- runFlow:
+    when:
+      visible:
+        id: 'android:id/switch_widget'
+        checked: false
+    commands:
+      - tapOn:
+          id: 'android:id/switch_widget'
+          checked: false
+- assertVisible:
+    id: 'android:id/switch_widget'
+    checked: true
+- takeScreenshot: location/android-location-accuracy-enabled

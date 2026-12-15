@@ -1,0 +1,46 @@
+appId: com.sebastianm69.eva2todo
+name: Android offline read of 100 SQLCipher tasks
+onFlowComplete:
+  - setAirplaneMode: disabled
+---
+# Runner seeds and verifies 100 Firestore Emulator tasks before this flow starts.
+# Login downloads the snapshot into SQLCipher before the measured offline relaunches.
+- setAirplaneMode: disabled
+- runFlow: subflows/firebase-login.yaml
+- extendedWaitUntil:
+    visible: Sincronizado
+    timeout: 60000
+- assertVisible: Sincronizado
+- extendedWaitUntil:
+    visible: Cambiar Perf 100 a completada
+    timeout: 60000
+- assertVisible: Cambiar Perf 100 a completada
+- takeScreenshot: performance/100-tasks-synced
+- setAirplaneMode: enabled
+- repeat:
+    times: 3
+    commands:
+      - runScript:
+          file: metric.js
+          env:
+            ACTION: start
+      - launchApp
+      - extendedWaitUntil:
+          visible: Cambiar Perf 100 a completada
+          timeout: 60000
+      - runScript:
+          file: metric.js
+          env:
+            ACTION: record
+- takeScreenshot: performance/100-tasks-local-offline
+- setAirplaneMode: disabled
+- runScript:
+    file: metric.js
+    env:
+      ACTION: emit
+- tapOn:
+    id: auth-logout
+- extendedWaitUntil:
+    visible:
+      id: auth-email
+    timeout: 30000

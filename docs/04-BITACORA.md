@@ -1438,24 +1438,52 @@ Autorización expresa del usuario para iniciar la etapa de implementación.
 - **Decisión aprobada:** gate acotado: desactivar AutoFill solo en el iOS Simulator CI con una preferencia verificada; cachear dependencias Gradle; no subir el log iOS bruto; mantener intacto el comportamiento de la app. La migración completa queda condicionada al gate verde.
 - **Fuentes:** [Apple Password AutoFill](https://developer.apple.com/documentation/security/password-autofill), [Maestro #3277](https://github.com/mobile-dev-inc/Maestro/issues/3277), [Meta idb](https://github.com/meta/idb/blob/main/FBSimulatorServices/Configuration/SimulatorSetting.swift), [Gradle dependency cache](https://docs.gradle.org/current/userguide/dependency_caching.html).
 
-## CHK-074 — AutoFill resuelto; fallo iOS al ocultar teclado
+## CHK-074 — Gate16: AutoFill controlado; fallo aislado en hideKeyboard
 
 - **Fecha:** 2026-12-14.
-- **Run:** `49274104219`, commit `708a5287a9`.
-- **Resultado:** Quality PASS; Android API36.1/37.0 builds y Maestro 1/1 PASS; iOS Release build PASS y Maestro falla en `hideKeyboard`.
-- **AutoFill:** el paso IDB verificó `AutoFillPasswords=false`. Screenshot muestra «Vincular cuenta local» sin modal; `legacy-password` y `inputText` completaron. El fallo ocurre después del input, no al autenticar ni al encontrar el campo.
-- **Causa del fallo iOS:** la captura al fallar muestra teclado ya oculto y botón `auth-link-submit` visible; `hideKeyboard` falla porque el Simulator ya no expone una acción estándar para ocultarlo. Se conservará `hideKeyboard` solo para Android y se omitirá en iOS.
-- **Gradle:** ambos builds Android fueron exitosos. La salida contiene deprecations Kotlin en Reanimated/Gesture Handler y `MainActivity.kt`; el resumen Gradle 10 no trae atribución individual porque el modo era `summary`. Próximo gate usa `--warning-mode=all`; no se cambian versiones por este aviso.
-- **Migración:** gate aún parcial; la suite Appium completa no se portará ni borrará hasta que el piloto Maestro iOS pase y la paridad sea completada. No se ejecutó Appium.
-- **Fuentes:** [Maestro hideKeyboard](https://docs.maestro.dev/reference/commands-available/hidekeyboard), [Gradle warning modes](https://docs.gradle.org/9.4.1/userguide/command_line_interface.html#sec:command_line_warnings) y [Maestro #3277](https://github.com/mobile-dev-inc/Maestro/issues/3277).
+- **Run:** `49274104219`, baseline `708a5287a91a1e9ffea6f8d7817b4de7fa6159c0`.
+- **Resultado:** Quality y Android API36.1/37.0 PASS; iOS Release build PASS. El piloto iOS completó login, localizó `legacy-password` y completó la contraseña; el único comando fallido fue `hideKeyboard`.
+- **AutoFill:** la preferencia global `AutoFillPasswords` se leyó como `false`; la captura no muestra el modal nativo. No modificar la app por este gate.
+- **Decisión:** Gate17 limitará `hideKeyboard` a Android; iOS verificará visibilidad de `auth-link-submit` y tocará el botón directamente.
+- **Fuentes:** artifacts del run y [Maestro hideKeyboard](https://docs.maestro.dev/reference/commands-available/hidekeyboard), [Apple Password AutoFill](https://developer.apple.com/documentation/security/password-autofill), [Meta idb](https://github.com/meta/idb/blob/main/FBSimulatorServices/Configuration/SimulatorSetting.swift).
 
-## CHK-075 — hideKeyboard limitado a Android y deprecations Gradle
+## CHK-075 — Gate17: corrección focalizada de teclado iOS
 
 - **Fecha:** 2026-12-14.
-- **Run base:** `49274104219`, commit `708a5287a9`.
-- **Evidencia:** Maestro iOS completó login, mostró `legacy-password` e inyectó la clave local después de que AutoFill del Simulator quedara desactivado; falla el comando `hideKeyboard`. Captura/jerarquía muestran el teclado oculto y `auth-link-submit` visible.
-- **Corrección local:** envolver `hideKeyboard` en `runFlow` con `platform: Android`; iOS no lo ejecuta porque ya está oculto. No se toca código de la app.
-- **Gradle:** API36/37 builds PASS. Kotlin warnings aparecen en Reanimated, Gesture Handler y el `MainActivity` generado; el resumen Gradle 10 no identifica los scripts. Se añade `--warning-mode=all` al próximo build.
-- **Estado:** cambios locales, gate pendiente; no se ejecutó Appium ni se declara migración completa.
-- **Siguiente paso:** checks estáticos, commit/push selectivo y un gate Maestro; si iOS pasa, continuar el port de cobertura funcional y benchmark.
-- **Fuentes:** [Gradle warning modes](https://docs.gradle.org/9.4.1/userguide/command_line_interface.html#sec:command_line_warnings), [Maestro hideKeyboard](https://docs.maestro.dev/reference/commands-available/hidekeyboard).
+- **Cambio:** commit `8251d2d`; modifica solo `e2e/maestro/login-link.yaml` sobre baseline `708a5287a91a1e9ffea6f8d7817b4de7fa6159c0`.
+- **Corrección:** `hideKeyboard` se ejecuta solo en Android; en iOS el flujo comprueba que `auth-link-submit` está visible y lo pulsa directamente. Sin cambios en la app, Firebase, SecureStore, dependencias ni configuración de runners.
+- **Verificación local:** `npm run format:check` PASS antes del push; Gate18 pendiente en el momento del cambio.
+- **Fuentes:** [Maestro hideKeyboard](https://docs.maestro.dev/reference/commands-available/hidekeyboard).
+
+## CHK-076 — Gate18: piloto Maestro multiplataforma PASS
+
+- **Fecha:** 2026-12-14.
+- **Run:** `49284751207`, commit `8251d2d`, rama `u3-evaluacion`.
+- **Resultado:** Quality, Android API36.1, Android API37.0 e iOS PASS; duración total 42:13. El gate valida solo login/vínculo/logout, no la paridad de la suite E2E completa.
+- **Decisión:** iniciar el port completo a Maestro. Mantener Appium/WDIO sin ejecución ni borrado hasta pasar los flujos portados, sus checks y CI.
+- **Evidencia:** run y artifacts publicados en GitHub Actions; revisión de artifacts de cobertura completa sigue pendiente.
+- **Fuentes:** [Maestro Flows](https://docs.maestro.dev/maestro-flows), [Maestro CLI](https://docs.maestro.dev/cli/installation).
+
+## CHK-077 — Gate21: causa confirmada y estabilización Maestro
+
+- **Fecha:** 2026-12-14.
+- **Run:** `49334010598`; commit base `f21cda5f142384dcfae62a0626e993709aeb0ef2`; rama `u3-evaluacion`.
+- **Artifacts revisados:** Android API36.1 `16783610347`; Android API37.0 `16780959955`.
+- **Resultado real:** run completado con `failure`; Quality PASS. Ambos APK Release se compilaron e instalaron; `login-link` pasó en ambos. `tasks-crud-import` falló en el comando 26 (API36.1: 83.913 s; API37.0: 80.469 s), aserción visible tras completar `task-create-submit`. `commands.json`, JUnit, jerarquía y capturas confirman el diálogo nativo de Google Play Services Location Accuracy (`No thanks` / `Turn on`). iOS job `cancelled`; no hay resultado iOS PASS.
+- **Causa confirmada:** `expo-location@~58.0.24` usa `mayShowUserSettingsDialog=true` por defecto. El diálogo del sistema bloqueaba el formulario; Gate21 no aporta evidencia de error SQLite/Firestore. No se cambia `src/features/location/ubicacion.ts` ni lógica productiva.
+- **Cambios locales:** diálogo GMS manejado por subflujo condicional y botones explícitos; tests aislados por cuentas; fixture legacy verifica dos tareas, estados, coordenada y exclusión de otro usuario; Firestore remote contract; benchmark con 100 docs sembrados en emulator/sin GPS durante relanzamiento; builds separados con hash/manifiesto y dispatch por escenario/API.
+- **Verificación local:** `npm run format:check -- --end-of-line auto`, `npm run lint`, `npm run typecheck`, `npm test` (13 suites/55 tests), `node --check` de scripts, `bash -n` sobre scripts normalizados a LF y Prettier del workflow PASS. Smoke Auth/Firestore Emulator con `seedPerformanceTasks` y `assertRemoteTaskContract`: `FIXTURE_OK 100 100`. No hay ADB disponible; Maestro CLI `2.13.0` falla con `ulimit -n` en esta shell Windows, así que no se ejecutó UI E2E local. `actionlint` no está instalado. No se ejecutó build local.
+- **Fuentes oficiales:** [Expo Location SDK 58](https://docs.expo.dev/versions/latest/sdk/location/), [Maestro Conditions](https://docs.maestro.dev/maestro-flows/flow-control-and-logic/conditions), [Maestro launchApp](https://docs.maestro.dev/reference/commands-available/launchapp), [Firestore Emulator REST](https://firebase.google.com/docs/emulator-suite/connect_firestore), [Firestore commit](https://docs.cloud.google.com/firestore/docs/reference/rest/v1/projects.databases.documents/commit).
+- **Commit/push:** `d0320578ec22c07ce2469ecb5c02fabf492cf65b` (`test(e2e): stabilize Maestro suite and CI`) publicado en `u3-evaluacion`.
+- **CI pendiente:** no se lanzó `workflow_dispatch`; `gh` no está instalado (`gh: command not found`) y no hay MCP conectado. No declarar el gate nuevo PASS.
+- **Siguiente paso:** ejecutar desde GitHub Actions `U3 Mobile CI` con `platform=android`, `scenario=tasks-crud-import`, `android_api=36.1`, `build_strategy=rebuild`. Si pasa, repetir API36.1 con artifact compatible, luego API37, escenarios iOS compatibles, benchmark y matriz completa al final. Appium sigue sin ejecutar.
+
+## CHK-078 — Preflight GPS bloqueado por selector de estado
+
+- **Fecha:** 2026-12-14.
+- **Runs:** `49391887023` (#34, commit `aeee9f4995`, artifact `16809902533`); `49394676427` (#35, commit `7105fbd`, artifact `16811061150`); `49396639719` (#36, commit `e449825`, artifact `16811366785`), rama `u3-evaluacion`.
+- **Resultado:** #34 Quality falló en `npm run format:check` por `docs/03-PLAN-PRUEBAS.md`; Android API36.1 falló al buscar `Location` fuera del viewport. #35 Quality y Android Release build PASS; `scrollUntilVisible` llegó a Location, pero el cambio de `Use location` abrió el diálogo GMS `No location access`. #36 Quality y Android Release build PASS; el subflujo confirmó título, mensaje y botón `Turn on location`, y el tap terminó correctamente; falló la aserción siguiente `Use location checked:true`. Android 37, iOS y performance quedaron `skipped`.
+- **Causa confirmada por el artifact #36:** la jerarquía muestra `com.android.settings:id/switch_text` (`Use location`) con `checked=false`, mientras el nodo hermano `android:id/switch_widget` es el switch real y tiene `checked=true`. Las condiciones aplican `checked` al `TextView`, por lo que la aserción no puede pasar; la condición inicial también podría volver a tocar un switch que ya estuviera activo. Captura muestra ubicación global activada después de `Turn on location`. El flujo no llegó a login, creación de tarea ni coordenadas; el error de contrato Firestore (`0`, esperado `1`) es consecuencia del aborto, no evidencia de un defecto de sync.
+- **Correcciones realizadas:** scroll semántico para la lista Settings de pantalla completa, diálogo `No location access` validado por resource ID, mensaje y botón; cambios limitados a Maestro/docs, sin tocar app, dependencias, runners ni binario. El artifact reutilizado pasó verificación de build input hash `d5ec7e95ecd4e71cab9fa50d4f561f7855d3f6cdc08626f23d72635622c403a3` y SHA-256 `4d4b8914b5e4d73ef9ad3d91ab150d0231ae8f3bba0cda17c5db2ff143085dc9`.
+- **Límite y siguiente paso:** se alcanzó el máximo de dos correcciones focales de `AGENTS.md`; detener reintentos y pedir decisión. Recomendación para una eventual última iteración: asociar `checked` al switch `android:id/switch_widget` (confirmado para Location). La jerarquía de la pantalla Google Location Accuracy no se capturó, así que su selector sigue `NO VERIFICADO`; comprobarlo antes de reutilizar ese ID allí. No lanzar otro gate sin autorización.
+- **Verificación de formato:** `npx prettier --check --end-of-line auto e2e/maestro/flows/location-allowed.android.yaml e2e/maestro/flows/subflows/android-location-settings.yaml docs/03-PLAN-PRUEBAS.md` PASS. `npm run format:check` local previo en Windows reportó 74 archivos; CI Quality PASS en runs #35 y #36. Context7 no estaba conectado (`o2ctl mcp list`: sin MCP); fuentes oficiales: [Maestro state selectors](https://docs.maestro.dev/reference/selectors/state-selectors), [Maestro scrollUntilVisible](https://docs.maestro.dev/reference/commands-available/scrolluntilvisible), [Expo Location SDK 58](https://docs.expo.dev/versions/v58.0.0/sdk/location/), [Android Location Accuracy](https://support.google.com/android/answer/15157297?hl=en).

@@ -1,0 +1,102 @@
+appId: com.sebastianm69.eva2todo
+name: Task CRUD, filters, and idempotent API import
+---
+- runFlow: subflows/firebase-login.yaml
+- assertVisible: Sin tareas por ahora.
+- tapOn:
+    id: task-create
+- tapOn:
+    text: Título
+- inputText: Maestro CRUD task
+- tapOn:
+    text: Descripción
+- inputText: Persistencia para la prueba Maestro.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- tapOn:
+    id: task-create-submit
+- extendedWaitUntil:
+    visible:
+      text: '[\s\S]*For a better experience,\s+your device\s+will need to use Location Accuracy\s*[\s\S]*|[\s\S]*Cambiar Maestro CRUD task a completada[\s\S]*'
+    timeout: 30000
+- runFlow:
+    file: subflows/resolve-location-accuracy.yaml
+    env:
+      LOCATION_ACCURACY_ACTION: No thanks
+      LOCATION_ACCURACY_BUTTON_ID: 'android:id/button2'
+- extendedWaitUntil:
+    visible: Cambiar Maestro CRUD task a completada
+    timeout: 30000
+- assertVisible: Cambiar Maestro CRUD task a completada
+- takeScreenshot: tasks/created-pending
+- tapOn: Cambiar Maestro CRUD task a completada
+- extendedWaitUntil:
+    visible: Cambiar Maestro CRUD task a pendiente
+    timeout: 15000
+- tapOn:
+    text: 'Filtrar tareas: Pendientes'
+- assertNotVisible: Cambiar Maestro CRUD task a pendiente
+- tapOn:
+    text: 'Filtrar tareas: Completadas'
+- assertVisible: Cambiar Maestro CRUD task a pendiente
+- tapOn: 'Filtrar tareas: Todas'
+- assertVisible: Editar tarea Maestro CRUD task
+- tapOn: Editar tarea Maestro CRUD task
+- tapOn:
+    text: Título
+- eraseText
+- inputText: Maestro CRUD task editada
+- tapOn:
+    text: Descripción
+- eraseText
+- inputText: Descripción actualizada por Maestro.
+- runFlow:
+    when:
+      platform: Android
+    commands:
+      - hideKeyboard
+- tapOn:
+    id: task-edit-submit
+- extendedWaitUntil:
+    visible: Cambiar Maestro CRUD task editada a pendiente
+    timeout: 30000
+- assertVisible: Cambiar Maestro CRUD task editada a pendiente
+- takeScreenshot: tasks/edited-completed
+- assertVisible: Eliminar tarea Maestro CRUD task editada
+- tapOn: Eliminar tarea Maestro CRUD task editada
+- assertVisible: Eliminar tarea
+- tapOn: Eliminar
+- extendedWaitUntil:
+    notVisible: Cambiar Maestro CRUD task editada a pendiente
+    timeout: 15000
+- assertNotVisible: Cambiar Maestro CRUD task editada a pendiente
+- tapOn: 'Filtrar tareas: Todas'
+- tapOn:
+    id: task-import
+- extendedWaitUntil:
+    visible: Se importaron 10 tareas.
+    timeout: 30000
+- assertVisible: Se importaron 10 tareas.
+- takeScreenshot: tasks/imported-ten
+- tapOn:
+    id: task-import
+- extendedWaitUntil:
+    visible: No hay tareas nuevas para importar.
+    timeout: 30000
+- assertVisible: No hay tareas nuevas para importar.
+- takeScreenshot: tasks/import-idempotent
+- tapOn:
+    id: sync-now
+- extendedWaitUntil:
+    visible: Sincronizado
+    timeout: 60000
+- assertVisible: Sincronizado
+- tapOn:
+    id: auth-logout
+- extendedWaitUntil:
+    visible:
+      id: auth-email
+    timeout: 30000
