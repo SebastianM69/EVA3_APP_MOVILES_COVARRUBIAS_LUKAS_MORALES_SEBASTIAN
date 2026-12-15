@@ -80,10 +80,6 @@ La elección, necesidad, alternativa descartada, tradeoff, evidencia y fuente of
 
 **Gate 18 (run `49284751207`, commit `8251d2d`):** Quality, Android API36.1, Android API37.0 e iOS PASS. Valida el piloto login/vínculo/logout; no acredita la suite completa. El port a Maestro sigue en curso y Appium permanece sin ejecutar ni eliminar hasta demostrar paridad. Ver CHK-076.
 
-**Resultado del gate Maestro (run #16, `49274104219`, commit `708a5287a9`):** Quality PASS. Android API36.1 y 37.0 completaron Release build y piloto login/vínculo/logout PASS (JUnit 1/1). iOS Release build PASS; `AutoFillPasswords=false` pasó readback, desapareció el modal y el flujo llegó a `legacy-password` e introdujo la clave local. Maestro falló luego en `hideKeyboard`; la captura muestra el teclado ya ausente y `auth-link-submit` visible. El flow local ahora ejecuta `hideKeyboard` solo en Android; la validación iOS queda pendiente de CI.
-
-**Gradle:** API36/37 compilaron. Hay deprecations Kotlin en Reanimated, Gesture Handler y el `MainActivity` generado, además del resumen Gradle 10; son warnings, no fallos. El siguiente build ya usa `--warning-mode=all` para atribuir las deprecations de scripts/plugins.
-
 # Guía técnica completa
 
 ## 1. Base U2 y cambios U3
@@ -393,9 +389,9 @@ Cada decisión incluye elección, necesidad U3, alternativa, motivo, costo/riesg
 
 - **Elección/necesidad:** cachear módulos Gradle y el wrapper; guardar un tail redactado de `assembleRelease` y un extracto filtrado del log iOS, no el log bruto de 243.6 MB.
 - **Alternativa descartada:** cambiar versiones Kotlin/Gradle o subir logs completos sin confirmar que la causa sea de configuración.
-- **Motivo:** run #16 API36.1 y API37.0 compilaron. Los logs muestran deprecations Kotlin en dependencias y `MainActivity`, además del resumen Gradle 10; no se atribuyen los warnings Kotlin a APIs Gradle. Se activa `--warning-mode=all` para identificar los warnings propios de Gradle.
-- **Costo/riesgo:** cache fría no evita el primer acceso remoto; el filtro puede omitir eventos no relacionados con Auth/SQLite/red.
-- **Evidencia/fuente:** artifacts del run `49274104219`; el siguiente build captura `--warning-mode=all`. [Gradle warning modes](https://docs.gradle.org/9.4.1/userguide/command_line_interface.html#sec:command_line_warnings), [Gradle dependency caching](https://docs.gradle.org/current/userguide/dependency_caching.html) y [GitHub-hosted runners](https://docs.github.com/actions/reference/runners/github-hosted-runners).
+- **Motivo:** Gate15 falló en la resolución de artefactos de API37 antes del emulador, sin causa HTTP confirmada. Gate16 compiló ambas API y mostró deprecaciones Kotlin en Reanimated, Gesture Handler y `MainActivity`, además del resumen de Gradle 10. `--warning-mode=all` separa las advertencias de Gradle; no cambia las dependencias.
+- **Costo/riesgo:** la caché fría no evita el primer acceso remoto. El resumen incluye fallos y deprecaciones seleccionados del log ya redactado; no reemplaza el artefacto de diagnóstico.
+- **Evidencia/fuente:** runs `49195933147` y `49274104219`; [modos de advertencia de Gradle](https://docs.gradle.org/9.4.1/userguide/command_line_interface.html#sec:command_line_warnings), [cache Gradle](https://docs.gradle.org/current/userguide/dependency_caching.html) y [runners de GitHub](https://docs.github.com/actions/reference/runners/github-hosted-runners).
 
 ## Verificación y evidencia
 

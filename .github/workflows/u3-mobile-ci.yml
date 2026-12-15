@@ -140,7 +140,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          ./gradlew --no-daemon assembleRelease 2>&1 | tee "$RUNNER_TEMP/android-gradle-build.log"
+          ./gradlew --no-daemon --warning-mode=all assembleRelease 2>&1 | tee "$RUNNER_TEMP/android-gradle-build.log"
           status=${PIPESTATUS[0]}
           set -e
           exit "$status"
@@ -166,7 +166,17 @@ jobs:
         run: |
           mkdir -p artifacts/build-diagnostics
           if [ -f "$RUNNER_TEMP/android-gradle-build.log" ]; then
-            sed -E -e 's#oobCode=[^&[:space:]]+#oobCode=[REDACTED]#g' -e 's#idToken=[^&[:space:]]+#idToken=[REDACTED]#g' -e 's#refreshToken=[^&[:space:]]+#refreshToken=[REDACTED]#g' -e 's#To verify the email address .*#Auth verification link [REDACTED]#' -e 's#To reset the password for .*#Auth reset link [REDACTED]#' -e 's#Inputting text:.*#Inputting text: [REDACTED]#' -e 's#[[:alnum:]._%+-]+@example\.test#[TEST_EMAIL]#g' "$RUNNER_TEMP/android-gradle-build.log" | tail -n 1500 > artifacts/build-diagnostics/android-gradle.log
+            GRADLE_TAIL=artifacts/build-diagnostics/android-gradle.log
+            sed -E -e 's#oobCode=[^&[:space:]]+#oobCode=[REDACTED]#g' -e 's#idToken=[^&[:space:]]+#idToken=[REDACTED]#g' -e 's#refreshToken=[^&[:space:]]+#refreshToken=[REDACTED]#g' -e 's#To verify the email address .*#Auth verification link [REDACTED]#' -e 's#To reset the password for .*#Auth reset link [REDACTED]#' -e 's#Inputting text:.*#Inputting text: [REDACTED]#' -e 's#[[:alnum:]._%+-]+@example\.test#[TEST_EMAIL]#g' "$RUNNER_TEMP/android-gradle-build.log" | tail -n 1500 > "$GRADLE_TAIL"
+            GRADLE_DETAIL="$(grep -Ei 'Could not find|Could not resolve|Could not parse POM|BUILD FAILED|FAILURE: Build failed|deprecated|deprecation' "$GRADLE_TAIL" | tail -n 30 | cut -c1-500 || true)"
+            if [ -n "$GRADLE_DETAIL" ]; then
+              {
+                echo '### Android Gradle diagnostics'
+                echo '```text'
+                printf '%s\n' "$GRADLE_DETAIL"
+                echo '```'
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
           fi
       - uses: actions/upload-artifact@v7
         if: always()
