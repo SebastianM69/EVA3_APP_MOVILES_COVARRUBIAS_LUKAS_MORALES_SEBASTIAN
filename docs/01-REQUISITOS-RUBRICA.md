@@ -90,6 +90,8 @@ Puntajes leídos de `Rúbrica_U2.pdf` (niveles Bajo / Medio / Alto / Sobresalien
 
 ### 7.2. Alcance U3 autorizado
 
-Firebase Authentication email/password y Cloud Firestore; SQLCipher local; vínculo reautenticado de perfiles legacy; SQLite local-first con outbox/snapshots/tombstones; importación manual e idempotente desde JSONPlaceholder; fotos/GPS solo locales; reglas por UID y correo verificado; CI Android API 36.1/37.0 e iOS Simulator; Maestro E2E y evidencia de depuración/performance. El piloto Maestro login/vínculo está en curso; cobertura completa pendiente. React Native + Expo se conserva; el usuario reemplaza el `.rar` del enunciado por el repositorio GitHub.
+Firebase Authentication email/password y Cloud Firestore; SQLCipher local; vínculo reautenticado de perfiles legacy; SQLite local-first con outbox/snapshots/tombstones; importación manual e idempotente desde JSONPlaceholder; fotos/GPS solo locales; reglas por UID y correo verificado; CI Android API 36.1/37.0 e iOS Simulator; Maestro E2E y evidencia de depuración/performance. React Native + Expo se conserva; el usuario reemplaza el `.rar` del enunciado por el repositorio GitHub.
+
+**Validación parcial:** Android 36.1 acredita siete escenarios funcionales, incluidos los dos subcasos de cámara comprobados en el mismo run. Android 37.0 acredita piloto, Auth y CRUD/import. iOS acredita solo el piloto Gate18. Los gates 39, 43 y 44 no produjeron mediciones válidas ni comparación pre/post. `location-allowed` no está aprobado. Ver [evidencia y brechas por indicador](../README.md#trazabilidad-de-rúbrica) y [resultados por escenario](../README.md#resultado-u3). La matriz automática de `main` conserva su propio estado; no se presume aprobada ni se asigna una nota.
 
 La selección de tecnologías, alternativas, tradeoffs, pruebas y fuentes oficiales está detallada en `README.md`, sección `Decisiones de diseño U3 y justificación`, y en `docs/02`.

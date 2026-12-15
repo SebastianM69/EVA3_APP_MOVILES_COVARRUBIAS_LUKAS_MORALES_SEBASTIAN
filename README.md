@@ -4,8 +4,8 @@
 **Integrantes:** Lukas Covarrubias y Sebastian Morales  
 **Repositorio EVA3:** [EVA3_APP_MOVILES_COVARRUBIAS_LUKAS_MORALES_SEBASTIAN](https://github.com/SebastianM69/EVA3_APP_MOVILES_COVARRUBIAS_LUKAS_MORALES_SEBASTIAN)  
 **Base U2, solo referencia:** [EVA2_APLICACIONES_MOVILES_LUKAS_COVARRUBIAS_SEBASTIAN_MORALES](https://github.com/SebastianM69/EVA2_APLICACIONES_MOVILES_LUKAS_COVARRUBIAS_SEBASTIAN_MORALES)  
-**Rama:** `main`  
-**Estado:** plan U3 aprobado; implementación y evidencia en curso. No se afirma todavía una nota ni CI verde.
+**Rama de entrega:** [`main`](https://github.com/SebastianM69/EVA3_APP_MOVILES_COVARRUBIAS_LUKAS_MORALES_SEBASTIAN/tree/main) · **Historial de validación focal:** [`u3-evaluacion`](https://github.com/SebastianM69/EVA3_APP_MOVILES_COVARRUBIAS_LUKAS_MORALES_SEBASTIAN/tree/u3-evaluacion)  
+**Estado:** validación parcial. Ver resultados comprobados y límites; no se afirma una nota ni una matriz CI verde.
 
 > El informe puntuable aparece primero. La guía técnica posterior no forma parte del límite de seis páginas del informe si se exporta por separado.
 
@@ -27,11 +27,11 @@ El objetivo de trabajo es evidenciar el descriptor **Sobresaliente (90–100 %) 
 
 ## Trazabilidad de rúbrica
 
-| Indicador U3                                    | Máximo | Evidencia requerida                                                                                 | Estado al aprobar el plan |
-| ----------------------------------------------- | -----: | --------------------------------------------------------------------------------------------------- | ------------------------- |
-| Entornos complejos y varios sistemas            |     30 | AVD Android API 36.1 y 37.0, iOS Simulator CI, perfiles/permisos/red y logs                         | Pendiente de ejecución    |
-| Depuración de problemas complejos y rendimiento |     40 | Fallo reproducible, causa raíz, regresión, DevTools/Logcat y comparación de mediana para 100 tareas | Pendiente de ejecución    |
-| Automatización sofisticada y continua           |     30 | Jest, Firebase Rules Emulator, Maestro Android/iOS, artefactos y workflow verde                     | Pendiente de ejecución    |
+| Indicador U3                                    | Máximo | Evidencia verificada                                                                                                             | Brecha                                                                              |
+| ----------------------------------------------- | -----: | -------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Entornos complejos y varios sistemas            |     30 | Piloto Gate18 en Android API 36.1/37.0 e iOS; cámara, ubicación denegada y reconexión en Android 36.1.                           | Validación de escenarios adicionales en API 37.0 e iOS; revisión visual del equipo. |
+| Depuración de problemas complejos y rendimiento |     40 | CRUD Android 36.1 aprobado tras aislar el diálogo de Gate21. Gate43 y Gate44 superaron el timeout de arranque de Gate39 con KVM. | Gate44 se bloqueó antes de instalar. No hay mediciones ni comparación de medianas.  |
+| Automatización sofisticada y continua           |     30 | Quality y Rules Emulator, piloto multiplataforma y pruebas Maestro focales con JUnit y artefactos.                               | Matriz completa no aprobada; Auth iOS no llegó a Maestro en Gate41.                 |
 
 ## Arquitectura resumida
 
@@ -56,29 +56,55 @@ SQLite mantiene lectura y escritura offline. Una outbox reintenta cambios al rec
 - Sincronización local-first con outbox, snapshots, tombstones y última escritura aceptada por servidor.
 - JSONPlaceholder `GET /todos?_limit=10`; importación idempotente por origen e ID externo.
 - Fotos y GPS permanecen locales; no se usa Firebase Storage.
-- GitHub Actions ejecuta Maestro CLI 2.13.0 en Android API 36.1/37.0 e iOS Simulator. Gate18 pasó, pero solo valida login/vínculo/logout; el port de la suite completa está en curso.
+- CI Maestro 2.13.0: Gate18 aprobó el piloto `login-link` en Android API 36.1/37.0 e iOS. Las pruebas focales y sus límites están en [Resultado U3](#resultado-u3).
 
 La elección, necesidad, alternativa descartada, tradeoff, evidencia y fuente oficial de cada decisión están en [Decisiones de diseño U3 y justificación](#decisiones-de-diseño-u3-y-justificación).
 
 ## Resultado U3
 
+**Cierre al 2026-12-14: `VALIDACIÓN PARCIAL`.** Los resultados de la tabla corresponden a los runs enlazados, no a la matriz automática de `main` ni a una calificación.
+
+| Escenario                 | Android API 36.1                                                                                                                                                                                                                           | Android API 37.0                                                                                                                                                                            | iOS Simulator                                                                                                                                                                                            |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `login-link` (piloto)     | PASS                                                                                                                                                                                                                                       | PASS                                                                                                                                                                                        | PASS (Gate18, [run 49284751207](https://github.com/SebastianM69/EVA3_APP_MOVILES_COVARRUBIAS_LUKAS_MORALES_SEBASTIAN/actions/runs/49284751207))                                                          |
+| `tasks-crud-import`       | PASS, JUnit 1/1; Firestore: 11 documentos, 10 importados y 1 eliminado. [Run 49377795297](https://github.com/SebastianM69/EVA3_APP_MOVILES_COVARRUBIAS_LUKAS_MORALES_SEBASTIAN/actions/runs/49377795297); EV-46.                           | PASS, JUnit 1/1; mismo contrato Firestore. [Gate42, run 49418627803](https://github.com/SebastianM69/EVA3_APP_MOVILES_COVARRUBIAS_LUKAS_MORALES_SEBASTIAN/actions/runs/49418627803); EV-54. | Pendiente                                                                                                                                                                                                |
+| `auth`                    | PASS, 4/4 flujos: alta, verificación, solicitud de reset e inicio con clave restablecida. [Run 49379483456](https://github.com/SebastianM69/EVA3_APP_MOVILES_COVARRUBIAS_LUKAS_MORALES_SEBASTIAN/actions/runs/49379483456); EV-47.         | PASS, 4/4, [run 49409421536](https://github.com/SebastianM69/EVA3_APP_MOVILES_COVARRUBIAS_LUKAS_MORALES_SEBASTIAN/actions/runs/49409421536); EV-53.                                         | Bloqueado antes de Maestro: [`Boot iOS Simulator`, intento 2 de Gate41](https://github.com/SebastianM69/EVA3_APP_MOVILES_COVARRUBIAS_LUKAS_MORALES_SEBASTIAN/actions/runs/49409421536/job/152108327287). |
+| Cámara: permiso concedido | PASS: abrió la previsualización y mostró `Tomar foto`. Imagen negra del AVD; no se tomó una foto. [Run 49381157338](https://github.com/SebastianM69/EVA3_APP_MOVILES_COVARRUBIAS_LUKAS_MORALES_SEBASTIAN/actions/runs/49381157338); EV-48. | No validado                                                                                                                                                                                 | No validado                                                                                                                                                                                              |
+| Cámara: permiso denegado  | PASS: la tarea se guardó sin foto y se sincronizó. Mismo run de cámara; EV-49.                                                                                                                                                             | No validado                                                                                                                                                                                 | No validado                                                                                                                                                                                              |
+| `location-denied`         | PASS, JUnit 1/1; tarea sin coordenadas. [Run 49384620895](https://github.com/SebastianM69/EVA3_APP_MOVILES_COVARRUBIAS_LUKAS_MORALES_SEBASTIAN/actions/runs/49384620895); EV-50.                                                           | Pendiente                                                                                                                                                                                   | Pendiente                                                                                                                                                                                                |
+| `offline-sync`            | PASS, JUnit 1/1; error offline esperado y sync confirmado al reconectar. [Run 49407342309](https://github.com/SebastianM69/EVA3_APP_MOVILES_COVARRUBIAS_LUKAS_MORALES_SEBASTIAN/actions/runs/49407342309); EV-51/52.                       | Pendiente de validación Android 37                                                                                                                                                          | No aplica (Android-only)                                                                                                                                                                                 |
+| `performance`             | BLOQUEADO: [Gate44, último intento](https://github.com/SebastianM69/EVA3_APP_MOVILES_COVARRUBIAS_LUKAS_MORALES_SEBASTIAN/actions/runs/49427687760) falló antes de la instalación. Sin mediciones.                                          | No aplica (solo API 36.1)                                                                                                                                                                   | No aplica (Android-only)                                                                                                                                                                                 |
+| `location-allowed`        | Gate focal bloqueado en run `49396639719`; no aprobado.                                                                                                                                                                                    | No validado en gate focal.                                                                                                                                                                  | No aplica (Android-only)                                                                                                                                                                                 |
+
+**Cobertura acreditada.** Android 36.1: siete escenarios funcionales con evidencia individual. Los dos casos de cámara tienen aserciones distintas y comparten un único run (`camera-permissions`, JUnit 1/1); no son siete ejecuciones independientes. Android 37.0: piloto, Auth y CRUD/import aprobados. iOS: solo el piloto histórico de Gate18 aprobado.
+
+Los cinco runs focales posteriores al piloto en Android 36.1 usaron el mismo APK Release: origen `1a4b136a8806aa45777bc1ac4883014afaf53580`, input hash `d5ec7e95ecd4e71cab9fa50d4f561f7855d3f6cdc08626f23d72635622c403a3` y SHA-256 `4d4b8914b5e4d73ef9ad3d91ab150d0231ae8f3bba0cda17c5db2ff143085dc9`. Los flows de CRUD/Auth/cámara corresponden al commit `d11ecb7`; ubicación denegada, `3d9dc97`; offline-sync, `025c7c4`. Gate40 acredita guardado offline y sincronización al reconectar, no reapertura offline.
+
+**Benchmark Android 36.1.** [Gate39](https://github.com/SebastianM69/EVA3_APP_MOVILES_COVARRUBIAS_LUKAS_MORALES_SEBASTIAN/actions/runs/49401460982) agotó el tiempo de arranque sin acceso a KVM. [Gate43](https://github.com/SebastianM69/EVA3_APP_MOVILES_COVARRUBIAS_LUKAS_MORALES_SEBASTIAN/actions/runs/49421418359) habilitó KVM y arrancó, pero `adb install` devolvió `Requested internal only, but not enough space`. Gate44 validó el APK nuevo, registró `84G` libres en el runner y configuró `4096M` para el AVD. Tras `sys.boot_completed=1`, `adb shell input keyevent 82` devolvió `Can't find service: input`. No se llegó a `df -h /data`, a la instalación ni a Maestro. Ningún gate obtuvo mediciones válidas; Gate44 fue el último intento diagnóstico.
+
+**iOS.** Gate41 verificó el build pero falló al seleccionar el simulador. El selector JSON de `simctl` se publicó en `606e81d`; no acredita Auth iOS. El piloto Gate18 sí está aprobado.
+
+EV-46 a EV-54 son capturas originales de CI en `docs/evidencias/capturas/`, con revisión visual del equipo pendiente. Los artefactos de GitHub retienen 14 días; las capturas del repositorio no dependen de esa retención.
+
+### Historial de runs y diagnóstico del Gate21
+
 **Gate21 — run `49334010598`, commit `f21cda5f142384dcfae62a0626e993709aeb0ef2`:** Quality PASS. Android API 36.1 y 37.0 compilaron e instalaron Release; el piloto `login-link` pasó en ambos. Ambos fallaron en `tasks-crud-import`, comando Maestro 26 (`Cambiar Maestro CRUD task a completada` no visible); JUnit registró 83.9 s y 80.5 s. Capturas y jerarquía muestran el diálogo nativo de Google Play Services “For a better experience, your device will need to use Location Accuracy”, que bloquea la pantalla del formulario. No es evidencia de un defecto SQLite/Firestore. El job iOS quedó `cancelled`; no es PASS. Artifacts: `16783610347` (Android 36.1) y `16780959955` (Android 37.0).
 
 **Causa y alcance:** `expo-location@~58.0.24` deja `mayShowUserSettingsDialog=true` por defecto. El código de la app no se modifica; la suite resuelve solo el diálogo GMS confirmado y decide `No thanks` en flujos que no evalúan GPS y `Turn on` en el escenario Android de ubicación permitida.
 
-**Cambios de estabilización:** cuentas Firebase sintéticas independientes por escenario; el vínculo legacy conserva dos tareas, estados y coordenadas, y comprueba aislamiento de otro usuario; verificación directa del contrato remoto Firestore; benchmark con 100 documentos del Emulator sincronizados a SQLCipher antes de relanzamientos offline; builds Android/iOS separados con manifiesto, SHA-256 y selección manual de plataforma/escenario/API/artefacto. No se ejecutó Appium ni se cambió código de negocio. La nueva suite Maestro todavía requiere validación UI remota; no declarar el port completo aprobado.
+**Cambios de estabilización:** cuentas Firebase sintéticas independientes por escenario; el vínculo legacy conserva dos tareas, estados y coordenadas, y comprueba aislamiento de otro usuario; verificación directa del contrato remoto Firestore; benchmark con 100 documentos del Emulator sincronizados a SQLCipher antes de relanzamientos offline; builds Android/iOS separados con manifiesto, SHA-256 y selección manual de plataforma/escenario/API/artefacto. No se ejecutó Appium ni se cambió código de negocio. Los runs listados arriba validan solo una parte de la suite Android; no acreditan todavía paridad Android 37/iOS ni el port completo.
 
-**Verificación local de estos cambios:** ESLint, `node --check` de scripts, `bash -n` con normalización de CRLF y `npm run format:check -- --end-of-line auto` PASS. Smoke real de Auth/Firestore Emulator: fixture `100/100` documentos PASS. Windows no tiene ADB device conectado; Maestro CLI `2.13.0` emite `ulimit -n: invalid option` en esta shell y no se ejecutó UI E2E. En GitHub Actions, `format:check` de Gate21 fue PASS; la comprobación local sin `--end-of-line auto` refleja los CRLF del checkout Windows.
+**Verificación local de estos cambios:** ESLint, `node --check` de scripts, `bash -n` con normalización de CRLF y `npm run format:check -- --end-of-line auto` PASS. Smoke real de Auth/Firestore Emulator: fixture `100/100` documentos PASS. Windows no tiene ADB device conectado; Maestro CLI `2.13.0` emite `ulimit -n: invalid option` en esta shell y no se ejecutó UI Maestro local. En GitHub Actions, `format:check` de Gate21 fue PASS; la comprobación local sin `--end-of-line auto` refleja los CRLF del checkout Windows.
 
 **Historial — Gate14 / piloto Maestro (run #14, `49190247099`, commit `31cdd0d`):** Quality y builds PASS; Android API36.1/37.0 fallaron tras el vínculo. El crash report confirma `Invalid accessibility role value: status` al montar `RCTText`; `src/app/index.tsx` tiene roles inválidos en `sync-status` y `task-import-status`. El launcher aparece en las capturas. iOS fue cancelado durante el build Xcode, sin E2E. Fix local: roles `text` + `accessibilityLiveRegion="polite"`. Los artifacts también contienen valores de entrada E2E en claro; se sanitizan antes de futuras subidas. No Appium; suite completa pendiente.
 
 **Antecedente Appium (run `49164451831`, commit `c22df59`):** los APK compilaron, pero los flujos Appium fallaron y la causa no se confirmó con sus annotations genéricas. Gate18 autorizó portar la suite a Maestro; Appium queda sin ejecución durante esta migración.
 
-**Gate15 histórico (run `49195933147`, commit `189f91073d`):** Quality PASS; Android API36.1 Release build y piloto login/vínculo/logout PASS (JUnit 1/1); Android API37 falló al resolver dependencias antes del emulador; iOS Release build PASS y WDIO falló ante el diálogo `Save Password?`. No acredita paridad de la suite. El estado vigente de CI está resumido en Gate21, arriba.
+**Gate15 histórico (run `49195933147`, commit `189f91073d`):** Quality PASS; Android API36.1 Release build y piloto login/vínculo/logout PASS (JUnit 1/1); Android API37 falló al resolver dependencias antes del emulador; iOS Release build PASS y WDIO falló ante el diálogo `Save Password?`. No acredita paridad de la suite. El estado vigente de CI está resumido en la tabla actual de esta sección.
 
 **Gate 16 (run `49274104219`, baseline `708a5287a91a1e9ffea6f8d7817b4de7fa6159c0`):** Quality y Android API36.1/37.0 PASS; iOS Release build PASS. El piloto iOS completó login y entrada de contraseña; falló solo en `hideKeyboard`. `AutoFillPasswords` estaba desactivado y la captura no muestra el modal de AutoFill. Ver CHK-074.
 
-**Gate 18 (run `49284751207`, commit `8251d2d`):** Quality, Android API36.1, Android API37.0 e iOS PASS. Valida el piloto login/vínculo/logout; no acredita la suite completa. El port a Maestro sigue en curso y Appium permanece sin ejecutar ni eliminar hasta demostrar paridad. Ver CHK-076.
+**Gate 18 (run `49284751207`, commit `8251d2d`):** Quality, Android API36.1, Android API37.0 e iOS PASS. Validó el piloto login/vínculo/logout; no acreditó la suite completa. Appium/WDIO se conservaron sin ejecutar ni retirar. Ver CHK-076.
 
 # Guía técnica completa
 
@@ -94,7 +120,7 @@ La ruta del repositorio local es una elección de instalación del equipo, no un
 - Java 21 y Android Studio con SDK, platform-tools, emuladores e imágenes API 36.1 y 37.0.
 - Xcode y iOS Simulator solo en macOS; Windows no ejecuta Xcode.
 - Firebase CLI, Maestro CLI 2.13.0 (Java 17+), Android SDK/emuladores; iOS E2E requiere macOS. Appium/WDIO se conservan como fallback hasta demostrar paridad.
-- Expo SDK 58. En el preflight del 2026-12-12: Node `24.19.0`, npm `11.17.0`, Java `21.0.12.1`; `adb` no estaba en `PATH`. El SDK contiene imágenes API 36.1/37.0, pero no había AVD configurado ni dispositivo conectado. No hay prueba visual Android.
+- Expo SDK 58. En el preflight del 2026-12-12: Node `24.19.0`, npm `11.17.0`, Java `21.0.12.1`; `adb` no estaba en `PATH`. El SDK contenía imágenes API 36.1/37.0, pero no había AVD configurado ni dispositivo conectado. Para la ejecución posterior en CI, ver [verificación y evidencia](#verificación-y-evidencia).
 - Context7 MCP no estaba conectado durante la planificación; se consultaron páginas oficiales Expo, Firebase, Appium, WebdriverIO y GitHub. No se atribuye una consulta Context7.
 
 ## 3. Clonar e instalar
@@ -103,7 +129,7 @@ PowerShell, desde el Escritorio:
 
 ```powershell
 Set-Location "$HOME\Desktop"
-git clone https://github.com/SebastianM69/EVA3_APP_MOVILES_COVARRUBIAS_LUKAS_MORALES_SEBASTIAN.git EVA3_APP_MOVILES_COVARRUBIAS_MORALES
+git clone --branch main https://github.com/SebastianM69/EVA3_APP_MOVILES_COVARRUBIAS_LUKAS_MORALES_SEBASTIAN.git EVA3_APP_MOVILES_COVARRUBIAS_MORALES
 Set-Location .\EVA3_APP_MOVILES_COVARRUBIAS_MORALES
 nvm install 24.22.1
 nvm use 24.22.1
@@ -115,7 +141,7 @@ Git Bash:
 
 ```bash
 cd ~/Desktop
-git clone https://github.com/SebastianM69/EVA3_APP_MOVILES_COVARRUBIAS_LUKAS_MORALES_SEBASTIAN.git EVA3_APP_MOVILES_COVARRUBIAS_MORALES
+git clone --branch main https://github.com/SebastianM69/EVA3_APP_MOVILES_COVARRUBIAS_LUKAS_MORALES_SEBASTIAN.git EVA3_APP_MOVILES_COVARRUBIAS_MORALES
 cd EVA3_APP_MOVILES_COVARRUBIAS_MORALES
 
 nvm install 24.22.1
@@ -318,7 +344,7 @@ Cada decisión incluye elección, necesidad U3, alternativa, motivo, costo/riesg
 
 ### U3-D-09 — GitHub Actions Android/iOS con Maestro
 
-- **Estado:** Gate18 validó solo login/vínculo/logout. Gate21 (`49334010598`, commit `f21cda5`) no aprobó la suite: Android 36.1/37.0 se bloquearon en el diálogo GMS Location Accuracy y el job iOS fue cancelado. La estabilización Maestro está implementada, pero el gate remoto focal y la matriz completa están pendientes. Appium no se ejecuta.
+- **Estado:** Gate21 (`49334010598`) es antecedente. [Resultado U3](#resultado-u3) distingue los casos acreditados en Android 36.1/37.0, el piloto iOS y el benchmark sin mediciones. Se conserva CI automático en `main`; no se abren más gates diagnósticos.
 
 - **Elección/necesidad:** probar API 36.1/37.0 e iOS Simulator con automatización continua, runners separados y artefactos.
 - **Alternativa descartada:** verificación solo manual en Windows o una única versión Android.
@@ -332,7 +358,7 @@ Cada decisión incluye elección, necesidad U3, alternativa, motivo, costo/riesg
 - **Alternativa descartada:** IDs anónimos por prebuild y selectores basados en coordenadas.
 - **Motivo:** identidad consistente entre Firebase, binarios Android/iOS y E2E; selectores accesibles y estables.
 - **Costo/riesgo:** cambiar el ID tras publicar requeriría una app nueva; textos de permisos deben describir el uso real.
-- **Evidencia/fuente:** `app.json` fija IDs y permisos iOS; prebuild Android PASS; E2E config usa testIDs/accessibility labels, aún sin ejecución. [configuración Expo](https://docs.expo.dev/versions/v58.0.0/config/app/).
+- **Evidencia/fuente:** `app.json` fija IDs y permisos iOS; prebuild Android PASS; Maestro valida parcialmente esos selectores en los cuatro escenarios aprobados de Android 36.1. API37/iOS pendientes. [configuración Expo](https://docs.expo.dev/versions/v58.0.0/config/app/).
 
 ### U3-D-11 — Node y versiones de automatización fijadas
 
@@ -349,9 +375,9 @@ Cada decisión incluye elección, necesidad U3, alternativa, motivo, costo/riesg
 
 - **Elección/necesidad:** portar la suite E2E a Maestro CLI `2.13.0` para Android API 36.1/37.0 e iOS Simulator; no volver a ejecutar Appium.
 - **Alternativa descartada:** seguir invirtiendo en depurar Appium después de repetidos fallos de CI.
-- **Motivo:** Gate18 aprobó solo el piloto login/vínculo/logout; Gate21 falló en Android ante el diálogo GMS Location Accuracy y el job iOS fue cancelado. La cobertura restante se porta a Maestro y necesita gates remotos focales antes de la matriz final.
+- **Motivo:** Gate18 aprobó el piloto login/vínculo/logout; Gate21 aisló el diálogo GMS. Los [resultados acreditados](#resultado-u3) separan el piloto de la cobertura focal posterior y no demuestran paridad ni rendimiento medido.
 - **Costo/riesgo:** la suite Maestro completa aún no tiene paridad; Appium/WDIO y sus configs se conservan hasta que los flujos migrados y el CI pasen. El gate18 cubre solo login/vínculo/logout.
-- **Evidencia/fuente:** Gate21 run `49334010598`, commit `f21cda5f142384dcfae62a0626e993709aeb0ef2`: Quality PASS; ambos Android fallaron en la primera aserción posterior a guardar una tarea y muestran el diálogo GMS en captura/jerarquía; iOS fue `cancelled`. La nueva suite y workflow están implementados localmente; CI aún pendiente. Ver CHK-077. Fuentes: [Maestro conditions](https://docs.maestro.dev/maestro-flows/flow-control-and-logic/conditions), [Expo Location SDK 58](https://docs.expo.dev/versions/latest/sdk/location/) y [Firestore Emulator REST](https://firebase.google.com/docs/emulator-suite/connect_firestore).
+- **Evidencia/fuente:** Gate21 (`49334010598`): Quality PASS; ambos Android fallaron ante el diálogo GMS e iOS se canceló. Los [resultados de cierre](#resultado-u3) enlazan los runs posteriores y documentan por separado los tres fallos de infraestructura del benchmark. Fuentes: [condiciones de Maestro](https://docs.maestro.dev/maestro-flows/flow-control-and-logic/conditions), [Expo Location SDK 58](https://docs.expo.dev/versions/v58.0.0/sdk/location/) y [Firestore Emulator REST](https://firebase.google.com/docs/emulator-suite/connect_firestore).
 
 ### U3-D-13 — Tráfico HTTP solo en builds con Firebase Emulator
 
@@ -395,11 +421,11 @@ Cada decisión incluye elección, necesidad U3, alternativa, motivo, costo/riesg
 
 ## Verificación y evidencia
 
-- La evidencia U3 se añade como `EV-46` en adelante solo cuando exista una ejecución real; no reutilizar capturas U2 como prueba U3.
+- [EV-46 a EV-54](./docs/03-PLAN-PRUEBAS.md#evidencias-u3): capturas originales de Maestro CI en Android API 36.1 y 37.0, con metadatos, SHA-256 y run/artifact. Revisión visual del equipo pendiente.
 - Reproducción del defecto Expo Go/Metro: comparar con builds Release Android/iOS que incluyen el bundle; el resultado solo se afirma después de abrir la aplicación sin Metro.
 - Rendimiento: tres mediciones equivalentes con 100 tareas; registrar mediana, dispositivo, commit y perfil. Si p50 empeora más de 10 % o aparecen renders repetidos, perfilar, corregir causa raíz y repetir.
 - Seguridad: `npm audit`, revisión de reglas, logs y secretos al inicio, después del sync y antes de publicar. Pentest solo en emuladores locales.
-- Gates locales ya ejecutados: `npm ci`, Expo install check, typecheck, ESLint, Prettier, Jest `13` suites/`54`, Rules Emulator `7/7`, Android prebuild y `npm run audit:security` sin altas/críticas. Gate18 validó el piloto; pendientes: CI de la suite Maestro completa, paridad de flujos, benchmark de 100 tareas, revisión de artifacts y publicación/CI verde en `origin/main`.
+- Gates locales ya ejecutados: `npm ci`, Expo install check, typecheck, ESLint, Prettier, Jest `13` suites/`54`, Rules Emulator `7/7`, Android prebuild y `npm run audit:security` sin altas/críticas. Para CI, ver [Resultado U3](#resultado-u3).
 
 ## Fuentes oficiales
 
